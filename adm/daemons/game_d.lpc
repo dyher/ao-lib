@@ -149,6 +149,11 @@ void on_check(int conn, mapping packet) {
         return;
     }
     sessions[conn]["account_id"] = acct["id"];
+    // token 權轉移兌換（login 發、game 收，一次性）；
+    // 無 token = 直接連 game，帳密已驗證放行並記錄。
+    int handoff = load_object(MANAGER_D)
+        ->token_redeem_subject("game", f["id"]);
+    sessions[conn]["handoff"] = handoff;
     write("[ao-game] " + f["id"] + " ok, account " + acct["id"] + "\n");
     // 原版成功後由 client 送 cmd33 要列表；此處不主動送
 }

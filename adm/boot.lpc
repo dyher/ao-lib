@@ -28,10 +28,18 @@ void start() {
     load_object("/adm/protocols")->define_protocols();
     load_object(ACCOUNT_D)->setup();
 
-    int login_port = env_port("AO_LOGIN_PORT", 11031);
-    int game_port = env_port("AO_GAME_PORT", 2000);
-    object login_d = load_object(LOGIN_D);
-    object game_d = load_object(GAME_D);
+    // manager 分發：config service port 約定（port1=login/port2=game），
+    // env 覆寫 > config > 預設；改 port 只改 config.ao。
+    object manager_d = load_object(MANAGER_D);
+    manager_d->load_config("/config.ao");
+    int login_port = env_port("AO_LOGIN_PORT",
+        manager_d->query_port("login", 11031));
+    int game_port = env_port("AO_GAME_PORT",
+        manager_d->query_port("game", 2000));
+    object login_d = manager_d->dispatch("login");
+    if (!login_d) login_d = load_object(LOGIN_D);
+    object game_d = manager_d->dispatch("game");
+    if (!game_d) game_d = load_object(GAME_D);
     listeners = ([]);
     listeners["login"] = mmorpg_listen(login_port, "ao_login",
         login_d, ([ "idle_timeout_ms": 60000 ]));

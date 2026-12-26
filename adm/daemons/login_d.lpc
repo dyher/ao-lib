@@ -61,8 +61,10 @@ void on_check(int conn, mapping packet) {
     write("[ao-login] " + f["id"] + " ok, account " + acct["id"] + "\n");
     // 伺服器列表一台：本機 Game:2000（AO_PUBLIC_IP 覆寫對外 IP）
     string ip = mmorpg_env("AO_PUBLIC_IP", "127.0.0.1");
-    int game_port = 2000;
-    sscanf(mmorpg_env("AO_GAME_PORT", "2000"), "%d", game_port);
+    // token 權轉移：驗證成功發 game scope token，game manager 兌換
+    load_object(MANAGER_D)->token_issue("game", f["id"], 300);
+    int game_port = load_object(MANAGER_D)->query_port("game", 2000);
+    sscanf(mmorpg_env("AO_GAME_PORT", "" + game_port), "%d", game_port);
     mmorpg_conn_send(conn, 16, ([
         "count": 1,
         "servers": ({ ([
