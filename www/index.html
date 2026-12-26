@@ -33,7 +33,70 @@
   .row .meta { color:#a89f8a; font-size:13px; }
   #gameScreen.on { display:flex; }
   #mapWrap { flex:1; display:flex; align-items:center; justify-content:center;
-             background:#111318; min-width:0; }
+             background:#111318; min-width:0; position:relative; }
+  /* 小地圖（右上角覆蓋層） */
+  #minimapWrap { position:absolute; top:10px; right:10px; z-index:5;
+    background:rgba(16,18,22,.82); border:1px solid #8a7a4a; border-radius:8px;
+    padding:5px; text-align:center; }
+  #minimap { display:block; width:168px; height:168px; border-radius:4px;
+             background:#14161c; }
+  #minimapLabel { font-size:11px; color:#cbbf9e; margin-top:3px; }
+  /* NPC 對話框（底部覆蓋層，取代側欄 dialog） */
+  #dialogBox { position:absolute; left:50%; bottom:14px; z-index:6;
+    transform:translateX(-50%) translateY(8px); width:min(660px,94%);
+    background:linear-gradient(180deg,rgba(34,30,20,.96),rgba(20,18,13,.96));
+    border:1px solid #a8894a; border-radius:12px; padding:12px 16px 14px;
+    box-shadow:0 8px 28px rgba(0,0,0,.55); opacity:0; pointer-events:none;
+    transition:opacity .18s, transform .18s; }
+  #dialogBox.on { opacity:1; pointer-events:auto; transform:translateX(-50%); }
+  #dlgHead { display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  #dlgAvatar { width:38px; height:38px; border-radius:50%; flex:none;
+    background:#6d5a2a; border:2px solid #e8c97a; color:#fff7e0;
+    display:flex; align-items:center; justify-content:center;
+    font-size:18px; font-weight:bold; }
+  #dlgName { font-size:17px; color:#e8c97a; font-weight:bold; }
+  #dlgText { white-space:pre-wrap; line-height:1.65; font-size:15px;
+             min-height:24px; max-height:150px; overflow:auto; cursor:pointer; }
+  #dlgOpts { display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; }
+  #dlgOpts:empty { margin-top:0; }
+  .dlgOpt { padding:7px 14px; font-size:14px; }
+  .dlgOpt .key { color:#e8c97a; font-size:12px; margin-right:5px; }
+  .shopRow { display:flex; align-items:center; gap:8px; width:100%;
+    padding:5px 8px; background:rgba(255,255,255,.04); border-radius:6px;
+    font-size:14px; }
+  .shopRow .grow { flex:1; } .shopRow .price { color:#e8c97a; }
+  .shopRow button { padding:4px 12px; font-size:13px; }
+  /* 面板格子化（背包/裝備/技能） */
+  .tabs button.active { background:#856f33; border-color:#e8c97a; color:#fff; }
+  .panelHead { font-size:13px; color:#cbbf9e; margin-bottom:8px; }
+  .grid { display:grid; grid-template-columns:repeat(5,1fr); gap:6px; }
+  .cell { position:relative; aspect-ratio:1; border:2px solid #55503e;
+    border-radius:8px; background:linear-gradient(180deg,#2b2f3a,#1d2028);
+    cursor:pointer; display:flex; align-items:center; justify-content:center;
+    transition:transform .08s, box-shadow .08s; overflow:hidden; }
+  .cell:hover { transform:translateY(-2px); box-shadow:0 4px 10px rgba(0,0,0,.45); }
+  .cell.emptySlot { cursor:default; border-color:#33363f; border-style:dashed;
+    background:#1a1d24; }
+  .cell.emptySlot:hover { transform:none; box-shadow:none; }
+  .cell .glyph { font-size:21px; font-weight:bold; color:#e8e4d8;
+                 text-shadow:0 1px 3px #000; }
+  .cell .nm { position:absolute; left:3px; right:3px; bottom:2px; font-size:10px;
+    color:#cbbf9e; text-align:center; white-space:nowrap; overflow:hidden;
+    text-overflow:ellipsis; }
+  .cell .amt { position:absolute; top:2px; right:4px; font-size:11px;
+    color:#fff; background:rgba(0,0,0,.55); border-radius:7px; padding:0 5px; }
+  .cell .pips { position:absolute; left:0; right:0; bottom:14px; text-align:center;
+    font-size:8px; letter-spacing:2px; color:#e8c97a; }
+  .cell.r1 { border-color:#4a9e5c; } .cell.r2 { border-color:#4a7ae0; }
+  .cell.r3 { border-color:#a05ae0; box-shadow:0 0 8px rgba(160,90,224,.45); }
+  .cell.r1 .glyph { color:#9ad8a8; } .cell.r2 .glyph { color:#9ab8f0; }
+  .cell.r3 .glyph { color:#d0a8f5; }
+  #tooltip { position:fixed; z-index:50; pointer-events:none; display:none;
+    background:rgba(16,18,24,.96); border:1px solid #a8894a; border-radius:8px;
+    padding:8px 11px; font-size:13px; line-height:1.55; max-width:240px;
+    box-shadow:0 6px 18px rgba(0,0,0,.5); }
+  #tooltip .ttName { font-weight:bold; font-size:14px; }
+  #tooltip .ttSub { color:#a89f8a; }
   canvas { background:#3a4a2f; border:1px solid #55503e; max-width:100%; height:auto; }
   #side { width:320px; display:flex; flex-direction:column; background:#1e2129;
           border-left:1px solid #44403a; padding:12px; gap:10px; height:100vh; }
@@ -47,7 +110,7 @@
   .tabs { display:flex; gap:6px; }
   .tabs button { flex:1; padding:6px 0; font-size:14px; }
   #panel { background:#23262f; border:1px solid #44403a; border-radius:8px;
-           padding:10px; min-height:110px; max-height:220px; overflow:auto; font-size:14px; }
+           padding:10px; min-height:150px; max-height:280px; overflow:auto; font-size:14px; }
   #panel .item { padding:3px 4px; border-bottom:1px solid #33363f; cursor:pointer; }
   #panel .empty { color:#8a8574; }
   #chatLog { flex:1; overflow:auto; background:#14161c; border:1px solid #44403a;
@@ -107,7 +170,19 @@
 </div>
 
 <div id="gameScreen" class="screen">
-  <div id="mapWrap"><canvas id="map" width="900" height="648"></canvas></div>
+  <div id="mapWrap">
+    <canvas id="map" width="900" height="648"></canvas>
+    <div id="minimapWrap">
+      <canvas id="minimap" width="168" height="168"></canvas>
+      <div id="minimapLabel">小地圖</div>
+    </div>
+    <div id="dialogBox">
+      <div id="dlgHead"><div id="dlgAvatar">?</div><div id="dlgName">NPC</div></div>
+      <div id="dlgText" title="點一下顯示全文"></div>
+      <div id="dlgOpts"></div>
+    </div>
+  </div>
+  <div id="tooltip"></div>
   <div id="side">
     <div><span id="meName">—</span> <span id="meMeta" class="hint"></span></div>
     <div class="bar"><div id="hpFill" style="width:100%"></div><span id="hpText">HP</span></div>
@@ -118,8 +193,6 @@
       <button data-panel="equip">裝備</button>
       <button data-panel="skill">技能</button>
     </div>
-    <div id="dialog" style="display:none;border:1px solid #6b5a3e;
-      background:#1d1a14;padding:8px;white-space:pre-wrap"></div>
     <div id="panel"><div class="empty">載入中…</div></div>
     <div id="chatLog"></div>
     <div id="chatRow">
@@ -241,7 +314,8 @@ const state = {
 };
 
 // ---------- 資產（缺失容忍：色塊/棋盤格代替）----------
-const assets = { mapImg: null, bodyImg: null, bodyFrame: null, map: null };
+const assets = { mapImg: null, map: null };
+let mmCache = null; // 小地圖底圖快取（宣告提前：loadMapAssets 會清它）
 function loadImg(src, fn) {
   const img = new Image();
   img.onload = () => fn(img);
@@ -254,35 +328,17 @@ loadImg("assets/loginbg.png", img => {
 // 地圖尺寸表（blk 實測）；資產僅七城+map0 有圖，其餘色塊
 const MAP_DIMS = {"0": [37, 35, "UnKnown"], "1": [619, 663, "DragonMt"], "2": [663, 619, "HolySpiritMt"], "3": [537, 533, "Frontier"], "4": [531, 531, "KumuFortress"], "5": [532, 446, "BraveBridge"], "6": [531, 536, "StillPlain"], "7": [861, 400, "OrcPost"], "8": [647, 533, "OrcFortress"], "9": [663, 663, "DragonField"], "10": [663, 619, "ArminVillage"], "11": [685, 575, "AWForest"], "12": [531, 533, "AWGrassland"], "13": [531, 531, "WindShrine"], "14": [536, 534, "WKGrassland"], "15": [663, 707, "AEForest"], "16": [534, 531, "TimBridge"], "17": [663, 641, "Emita"], "18": [619, 621, "EIBridge"], "19": [534, 531, "Ikato"], "20": [531, 445, "IJGrassland"], "21": [641, 751, "Jalevia"], "22": [443, 575, "JFGrassland"], "23": [619, 619, "Farca"], "24": [575, 575, "DeathDesert"], "25": [531, 575, "PoisonSwamp"], "27": [575, 641, "RemainsCastle"], "28": [531, 576, "MistForest"], "29": [641, 641, "SealTemple"], "30": [619, 619, "MirrorLake"], "31": [222, 222, "PrisonA"], "32": [619, 619, "TofuIsland"], "33": [310, 310, "SantaVillage"]};
 function loadMapAssets(id) {
-  assets.mapImg = null; assets.map = null;
+  assets.mapImg = null; assets.map = null; mmCache = null;
+  resetGround(id); // Mel ground tile（map10/13 有，其餘 fallback 整圖）
   loadImg(`assets/map${id}.png`, img => {
     if (state.mapId === id) assets.mapImg = img; });
   fetch(`assets/map${id}.json`).then(r => r.ok ? r.json() : null)
     .then(j => { if (j && state.mapId === id) assets.map = normalizeMap(j); })
     .catch(() => {});
 }
-loadMapAssets(state.mapId);
 let itemNames = {};
 fetch("assets/shop_items.json").then(r => r.json())
   .then(d => { itemNames = d; }).catch(() => {});
-loadImg("assets/body_female1.png", img => {
-  // sprite sheet 黑底無 alpha：近黑像素去背後裁首格當玩家圖
-  try {
-    const c = document.createElement("canvas");
-    c.width = img.width; c.height = img.height;
-    const g = c.getContext("2d");
-    g.drawImage(img, 0, 0);
-    const d = g.getImageData(0, 0, c.width, c.height);
-    for (let i = 0; i < d.data.length; i += 4)
-      if (d.data[i] < 16 && d.data[i + 1] < 16 && d.data[i + 2] < 16)
-        d.data[i + 3] = 0;
-    g.putImageData(d, 0, 0);
-    assets.bodyImg = c;
-  } catch (e) { assets.bodyImg = img; }
-});
-fetch("assets/manifest.json").then(r => r.ok ? r.json() : null)
-  .then(j => { if (j) assets.bodyFrame = findFrame(j, "body_female1"); }).catch(() => {});
-
 function normalizeMap(j) {
   // 容忍多種形狀：{width,height,...} / {w,h} / {cols,rows}，
   // 格子在 grid/cells/tiles/data（2D 陣列或扁平陣列）
@@ -302,25 +358,277 @@ function normalizeMap(j) {
   }
   return m;
 }
-function findFrame(node, name) {
-  // 在 manifest 裡找 body_female1 的單格尺寸（frameWidth 等欄位）
-  if (!node || typeof node !== "object") return null;
-  const s = JSON.stringify(node);
-  if (!s.includes(name)) return null;
-  const fw = node.frameWidth || node.frame_width || node.cellWidth || node.cell_w;
-  const fh = node.frameHeight || node.frame_height || node.cellHeight || node.cell_h;
-  if (fw && fh) return { w: fw, h: fh };
-  for (const v of Object.values(node)) {
-    const r = findFrame(v, name);
-    if (r) return r;
-  }
-  return null;
-}
 const mapW = () => (assets.map ? assets.map.w
   : (MAP_DIMS[state.mapId] || [531])[0]);
 const mapH = () => (assets.map ? assets.map.h
   : (MAP_DIMS[state.mapId] || [0, 531])[1]);
 const mapName = () => (MAP_DIMS[state.mapId] || [])[2] || "";
+
+// ---------- 實體渲染狀態（lerp 插值 + 方向朝向）----------
+// 邏輯座標 x/y 由封包/樂觀更新決定（協定不變）；rx/ry 是顯示座標，
+// 每幀朝 x/y 平滑移動。dir 為朝向（down/up/left/right），animT 走路動畫計時。
+function initRender(e) {
+  if (e.rx === undefined) {
+    e.rx = e.x; e.ry = e.y; e.dir = e.dir || "down";
+    e.dir8 = e.dir8 || 0; e.dir4 = e.dir4 || 0;
+    e.animT = 0; e.moving = false;
+  }
+  return e;
+}
+function faceTowards(e, dx, dy) {
+  if (!dx && !dy) return;
+  e.dir = Math.abs(dx) >= Math.abs(dy)
+    ? (dx > 0 ? "right" : "left") : (dy > 0 ? "down" : "up");
+  // 8 向（0=下，順時針【推斷】）與 4 向（0=下/1=右/2=上/3=左【推斷】），
+  // 由移動向量推得；.cd 動畫列的方向順序未驗證，錯了只影響朝向不影響邏輯。
+  const ang = Math.atan2(dx, dy); // 以「下」為 0、順時針
+  e.dir8 = ((Math.round(ang / (Math.PI / 4)) % 8) + 8) % 8;
+  e.dir4 = { down: 0, right: 1, up: 2, left: 3 }[e.dir];
+}
+function applyDirValue(e, v) {
+  // 封包 dir 欄位編碼未驗證：暫以 0-7 八向（同上順序）解讀【推斷】
+  if (v >= 0 && v <= 7) {
+    e.dir8 = v; e.dir4 = [0, 1, 1, 2, 2, 3, 3, 0][v];
+    e.dir = ["down", "right", "up", "left"][e.dir4];
+  }
+}
+function moveEntityTo(e, x, y, snap) {
+  faceTowards(e, x - e.x, y - e.y);
+  e.x = x; e.y = y;
+  // 出生/傳送/換圖或距離過大（>16 格）直接吸附，其餘交給 lerp
+  if (snap || e.rx === undefined || Math.hypot(x - e.rx, y - e.ry) > 16) {
+    e.rx = x; e.ry = y; e.moving = false;
+  }
+  initRender(e);
+}
+function stepRender(e, dt) {
+  initRender(e);
+  const dx = e.x - e.rx, dy = e.y - e.ry, dist = Math.hypot(dx, dy);
+  if (dist < 0.01) { e.rx = e.x; e.ry = e.y; e.moving = false; return; }
+  // 至少 6 格/秒；距離大時加速追趕（約 1/3 秒內到位），不拖尾
+  const step = Math.min(dist, Math.max(6, dist * 3) * dt);
+  e.rx += dx / dist * step; e.ry += dy / dist * step;
+  e.moving = true; e.animT = (e.animT || 0) + dt;
+  faceTowards(e, dx, dy);
+}
+// ---------- 真幀 sprite（sprite_manifest.json，lazy 載入）----------
+// manifest：51 sprite（body/head 男女 + 47 怪），frames=[x,y,w,h,flip,dx,dy]
+// （dx/dy 為相對實體原點的繪製偏移，原點約在腳下），animations=[{row,frames}]，
+// def_id_map：怪物 def_id -> sprite 名。只載實際畫到的 sprite 圖（lazy），
+// 未載完/查無對映時渲染 fallback 色點，不中斷。
+// 動畫列語意【推斷，依 manifest format_findings】：
+//   玩家 body 列 0-7 = 8 方向站立（各 1 幀）、列 8-15 = 8 方向走路（各 6 幀）；
+//   怪物列 0-3 = 4 方向站立/待機、列 32-35 = 4 方向走路（哥布林/雉雞
+//   列 0-3 各 1 幀、列 32-35 多幀，形狀吻合；兔/熊/萊姆列 0-3 多幀視為
+//   待機動畫慢播）。方向順序（0=下順時針）未驗證，見 faceTowards。
+const spriteMan = { data: null, imgs: new Map() }; // name -> {img,ready,failed}
+fetch("assets/sprite_manifest.json").then(r => r.ok ? r.json() : null)
+  .then(j => { spriteMan.data = j; }).catch(() => {});
+function ensureSprite(name) {
+  // 回傳 {def,img}（已載入）或 null（未載/失敗，觸發 lazy 載入）
+  if (!name || !spriteMan.data) return null;
+  const def = spriteMan.data.sprites[name];
+  if (!def) return null;
+  let ent = spriteMan.imgs.get(name);
+  if (!ent) {
+    ent = { img: new Image(), ready: false, failed: false };
+    ent.img.onload = () => { ent.ready = true; };
+    ent.img.onerror = () => { ent.failed = true; };
+    ent.img.src = "assets/" + def.file;
+    spriteMan.imgs.set(name, ent);
+  }
+  return ent.ready ? { def, img: ent.img } : null;
+}
+function animFrames(def, row) {
+  if (!def._rows) { // row -> frames 索引表（首次使用時建）
+    def._rows = new Map();
+    for (const a of def.animations) def._rows.set(a.row, a.frames);
+  }
+  return def._rows.get(row) || null;
+}
+function drawFrame(ctx2, spr, frameIdx, sx, sy, extraDy) {
+  // 依 frames[frameIdx]=[x,y,w,h,flip,dx,dy] 原生尺寸繪製，回傳上緣 y
+  const f = spr.def.frames[frameIdx];
+  if (!f) return sy;
+  const [fx, fy, fw, fh, flip, dx, dy] = f;
+  const top = sy + dy + (extraDy || 0);
+  if (flip) { // 水平鏡像：內容翻轉但仍佔 [dx,dx+fw] 區間
+    ctx2.save();
+    ctx2.translate(sx + dx + fw, top); ctx2.scale(-1, 1);
+    ctx2.drawImage(spr.img, fx, fy, fw, fh, 0, 0, fw, fh);
+    ctx2.restore();
+  } else {
+    ctx2.drawImage(spr.img, fx, fy, fw, fh, sx + dx, top, fw, fh);
+  }
+  return top;
+}
+function pickFrame(e, frames, fps) {
+  if (!frames || !frames.length) return -1;
+  if (frames.length === 1) return frames[0];
+  // 走路用 animT（移動中累計）；待機用牆鐘 + id 相位錯開，避免整群同步
+  const t = e.moving ? (e.animT || 0) : performance.now() / 1000 + (e.id || 0) * 0.37;
+  return frames[Math.floor(t * fps) % frames.length];
+}
+// head 錨點【推斷】：manifest 註記 head 幀表與 body 非 1:1、目測需再上移
+// 約 38px；此處 head 與 body 用同一動畫列、幀序按比例對映，dy 再 -38。
+const HEAD_DY = -38;
+function drawEntitySprite(e, isMe, sx, sy) {
+  // 成功繪製回傳名牌上緣 y；無圖/未載完回傳 null（fallback 色點）
+  if (!spriteMan.data) return null;
+  if (e.kind === "monster" && !isMe) {
+    const hit = spriteMan.data.def_id_map[String(e.defId)];
+    const spr = hit && ensureSprite(hit.sprite);
+    if (!spr) return null;
+    // 站立列 0-3 / 走路列 32-35【推斷】；該方向缺列時退回站立列
+    let frames = animFrames(spr.def, (e.moving ? 32 : 0) + (e.dir4 || 0));
+    if (!frames) frames = animFrames(spr.def, e.dir4 || 0);
+    if (!frames) frames = animFrames(spr.def, 0);
+    const fi = pickFrame(e, frames, e.moving ? 10 : 6);
+    return fi < 0 ? null : drawFrame(ctx, spr, fi, sx, sy) - 4;
+  }
+  // 玩家/NPC：body + head 兩層。性別：主角用 210 sex 欄；NPC 無性別欄，
+  // 以 id 奇偶分男女【純裝飾推斷】；其他玩家暫用女 body（212 性別欄未定位）。
+  const female = isMe ? (e.sex === 1)
+    : e.kind === "npc" ? (e.id % 2 === 0) : true;
+  const body = ensureSprite(female ? "body_female1" : "body_male1");
+  if (!body) return null;
+  const row = (e.moving ? 8 : 0) + (e.dir8 || 0); // 站立 0-7 / 走路 8-15【推斷】
+  const bFrames = animFrames(body.def, row) || animFrames(body.def, e.dir8 || 0);
+  const bFi = pickFrame(e, bFrames, 10);
+  if (bFi < 0) return null;
+  let top = drawFrame(ctx, body, bFi, sx, sy);
+  const head = ensureSprite(female ? "head_female1" : "head_male1");
+  if (head) {
+    const hFrames = animFrames(head.def, row) || animFrames(head.def, e.dir8 || 0);
+    if (hFrames && hFrames.length) {
+      // head 幀數與 body 不同：按 body 幀序比例對映【推斷】
+      const bi = bFrames.indexOf(bFi);
+      const hi = Math.min(hFrames.length - 1,
+        Math.floor(bi / Math.max(1, bFrames.length) * hFrames.length));
+      top = Math.min(top, drawFrame(ctx, head, hFrames[hi], sx, sy, HEAD_DY));
+    }
+  }
+  return top - 4;
+}
+
+// ---------- Mel ground tile 渲染（map10/13，其餘 fallback 整圖）----------
+// assets/map<id>_ground.json：tiles 含 texture 索引與 vertices[x,y,z,u,v,...]
+// + triangles；貼圖 PNG 在 assets/ground/<txb stem 小寫>.png（lazy 載入）。
+// 座標約定（同 ground json note，已與整圖小地圖對照）：顯示 y 軸向上，
+// 故格座標 gy = mapH - vy；貼圖取樣 py = (1-v)（PNG 已上下翻轉）。
+// 效能：16×16 格一塊預渲染離屏 canvas 快取，只畫視口內的塊；
+// 三角形以 affine transform 貼圖（clip 三角形 + 仿射映射 UV→螢幕），
+// 依 z 由低到高繪製（painter 近似 z-buffer）。整圖 PNG 墊底，
+// ground 貼圖未載完的塊先露整圖、載完自動重繪該塊。
+const GROUND_CHUNK = 16; // 格
+const groundState = { mapId: null, data: null, tris: null,
+                      tex: new Map(), chunks: new Map() };
+function resetGround(id) {
+  groundState.mapId = id; groundState.data = null; groundState.tris = null;
+  groundState.tex.clear(); groundState.chunks.clear();
+  fetch(`assets/map${id}_ground.json`).then(r => r.ok ? r.json() : null)
+    .then(j => {
+      if (!j || groundState.mapId !== id) return;
+      groundState.data = j;
+      // 攤平三角形：格座標點 + uv + 貼圖索引 + bbox + 平均 z，依 z 排序
+      const H = mapH(), tris = [];
+      for (const t of j.tiles) {
+        for (const tri of t.triangles) {
+          const pts = tri.map(i => {
+            const v = t.vertices[i];
+            return [v[0], H - v[1], v[2], v[3], v[4]]; // gx,gy,z,u,v
+          });
+          tris.push({ tex: t.texture, pts,
+            z: (pts[0][2] + pts[1][2] + pts[2][2]) / 3,
+            x0: Math.min(pts[0][0], pts[1][0], pts[2][0]),
+            x1: Math.max(pts[0][0], pts[1][0], pts[2][0]),
+            y0: Math.min(pts[0][1], pts[1][1], pts[2][1]),
+            y1: Math.max(pts[0][1], pts[1][1], pts[2][1]) });
+        }
+      }
+      tris.sort((a, b) => a.z - b.z);
+      groundState.tris = tris;
+    }).catch(() => {});
+}
+function ensureGroundTex(idx) {
+  let ent = groundState.tex.get(idx);
+  if (!ent) {
+    const txb = groundState.data.textures[idx].txb;
+    ent = { img: new Image(), ready: false, failed: false };
+    const done = ok => {
+      ent.ready = ok; ent.failed = !ok;
+      // 只失效等這張貼圖的塊，下幀重繪
+      for (const [k, ch] of groundState.chunks)
+        if (ch.pending.has(idx)) groundState.chunks.delete(k);
+    };
+    ent.img.onload = () => done(true);
+    ent.img.onerror = () => done(false);
+    ent.img.src = "assets/ground/" + txb.replace(/\.txb$/i, ".png").toLowerCase();
+    groundState.tex.set(idx, ent);
+  }
+  return ent.ready ? ent.img : null;
+}
+function drawTexTri(g, img, pts, ox, oy) {
+  // pts: [[gx,gy,z,u,v]×3]（格座標），ox/oy 為塊原點（格）；affine 貼圖
+  const P = pts.map(p => [(p[0] - ox) * CELL, (p[1] - oy) * CELL,
+                          p[3] * img.width, (1 - p[4]) * img.height]);
+  const [[x0, y0, u0, v0], [x1, y1, u1, v1], [x2, y2, u2, v2]] = P;
+  const den = (u1 - u0) * (v2 - v0) - (u2 - u0) * (v1 - v0);
+  if (!den) return;
+  const a = ((x1 - x0) * (v2 - v0) - (x2 - x0) * (v1 - v0)) / den;
+  const b = ((y1 - y0) * (v2 - v0) - (y2 - y0) * (v1 - v0)) / den;
+  const c = ((x2 - x0) * (u1 - u0) - (x1 - x0) * (u2 - u0)) / den;
+  const d = ((y2 - y0) * (u1 - u0) - (y1 - y0) * (u2 - u0)) / den;
+  g.save();
+  // clip 三角形略外擴 0.6px，避免相鄰三角形接縫露底
+  const cx = (x0 + x1 + x2) / 3, cy = (y0 + y1 + y2) / 3;
+  g.beginPath();
+  for (const [x, y] of [[x0, y0], [x1, y1], [x2, y2]]) {
+    const dx = x - cx, dy = y - cy, len = Math.hypot(dx, dy) || 1;
+    const ex = x + dx / len * 0.6, ey = y + dy / len * 0.6;
+    if (x === x0 && y === y0) g.moveTo(ex, ey); else g.lineTo(ex, ey);
+  }
+  g.closePath(); g.clip();
+  g.setTransform(a, b, c, d, x0 - a * u0 - c * v0, y0 - b * u0 - d * v0);
+  g.drawImage(img, 0, 0);
+  g.restore();
+}
+function groundChunk(cx, cy) {
+  const key = cx + "," + cy;
+  let ch = groundState.chunks.get(key);
+  if (ch) return ch.canvas;
+  const off = document.createElement("canvas");
+  off.width = off.height = GROUND_CHUNK * CELL;
+  const g = off.getContext("2d");
+  const ox = cx * GROUND_CHUNK, oy = cy * GROUND_CHUNK;
+  const pending = new Set();
+  for (const tri of groundState.tris) {
+    if (tri.x1 < ox || tri.x0 > ox + GROUND_CHUNK ||
+        tri.y1 < oy || tri.y0 > oy + GROUND_CHUNK) continue; // 只畫塊內
+    const img = ensureGroundTex(tri.tex); // lazy：只載視口用到的貼圖
+    if (!img) { pending.add(tri.tex); continue; }
+    drawTexTri(g, img, tri.pts, ox, oy);
+  }
+  ch = { canvas: off, pending };
+  if (groundState.chunks.size > 64) // 快取上限：丟最舊的塊
+    groundState.chunks.delete(groundState.chunks.keys().next().value);
+  groundState.chunks.set(key, ch);
+  return off;
+}
+function drawGround(c) {
+  if (!groundState.tris) return false; // 無 ground 資產：fallback 整圖
+  const cx0 = Math.floor(c.x / GROUND_CHUNK), cy0 = Math.floor(c.y / GROUND_CHUNK);
+  const cx1 = Math.floor((c.x + VIEW_W) / GROUND_CHUNK);
+  const cy1 = Math.floor((c.y + VIEW_H) / GROUND_CHUNK);
+  for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) {
+    if (cx < 0 || cy < 0) continue;
+    ctx.drawImage(groundChunk(cx, cy),
+      (cx * GROUND_CHUNK - c.x) * CELL, (cy * GROUND_CHUNK - c.y) * CELL);
+  }
+  return true;
+}
+
+loadMapAssets(state.mapId); // 初始地圖資產（ground 系統定義後，避免 TDZ）
 
 // ---------- 登入（Login，key=LOGIN）：cmd5→6、cmd7→16 ----------
 $("loginBtn").onclick = () => {
@@ -457,17 +765,18 @@ function innerSend(op, body) { // cmd50 內層
 function onInner(op, p) {
   switch (op) {
     case 210: { // addmain：id,race,name16,sex…,money@24,hp@48,maxhp@50,level@66,x@68,y@70
-      state.me = { id: u16(p, 0), name: cstr(p.subarray(4, 20)),
+      state.me = { id: u16(p, 0), name: cstr(p.subarray(4, 20)), sex: p[20],
         hp: u16(p, 48), maxhp: u16(p, 50), mp: 0, maxmp: 100,
         level: p[66] || 1, money: u32(p, 24), exp: 0,
         x: u16(p, 68), y: u16(p, 70) };
+      initRender(state.me);
       show("gameScreen"); renderMe();
       sysChat(`歡迎來到 AO，${state.me.name}！載入中…`);
       state.loadStage = 1; state.game.send(43); // →211
       break;
     }
     case 211: // addmainsimple：id,?,x@4,y@6,?,level@10
-      if (state.me) { state.me.x = u16(p, 4); state.me.y = u16(p, 6);
+      if (state.me) { moveEntityTo(state.me, u16(p, 4), u16(p, 6), true);
                       state.me.level = p[10] || state.me.level; renderMe(); }
       if (state.loadStage === 1) { state.loadStage = 2; state.game.send(42, new Uint8Array([2])); }
       break;
@@ -494,20 +803,25 @@ function onInner(op, p) {
       }
       break;
     }
-    case 212: // 其他玩家：id,0,race,name16@4,x@20,y@22,level@32,hp@40,maxhp@42
-      state.entities.set(u16(p, 0), { id: u16(p, 0), kind: "player",
-        name: cstr(p.subarray(4, 20)), x: u16(p, 20), y: u16(p, 22),
-        level: u16(p, 32), hp: u16(p, 40), maxhp: u16(p, 42) });
+    case 212: case 213: case 214: { // 實體出現（重送時保留顯示座標不跳位）
+      const e = op === 212
+        ? { id: u16(p, 0), kind: "player", name: cstr(p.subarray(4, 20)),
+            x: u16(p, 20), y: u16(p, 22), level: u16(p, 32),
+            hp: u16(p, 40), maxhp: u16(p, 42) }
+        : op === 213 // id,保留,name16,x,y,dir,def_id
+        ? { id: u16(p, 0), kind: "npc", name: cstr(p.subarray(4, 20)),
+            x: u16(p, 20), y: u16(p, 22), dirVal: u16(p, 24),
+            defId: u16(p, 26) }
+        : { id: u16(p, 0), kind: "monster", name: cstr(p.subarray(8, 24)),
+            x: u16(p, 24), y: u16(p, 26), dirVal: u16(p, 28),
+            defId: u16(p, 36), hp: u16(p, 40), maxhp: u16(p, 42) };
+      const old = state.entities.get(e.id);
+      if (old) { e.rx = old.rx; e.ry = old.ry; e.dir = old.dir;
+                 e.dir8 = old.dir8; e.dir4 = old.dir4; e.animT = old.animT; }
+      else if (e.dirVal) applyDirValue(e, e.dirVal); // 初次出現用封包朝向
+      state.entities.set(e.id, initRender(e));
       break;
-    case 213: // NPC：id,0,name16@4,x@20,y@22,dir,def_id@26
-      state.entities.set(u16(p, 0), { id: u16(p, 0), kind: "npc",
-        name: cstr(p.subarray(4, 20)), x: u16(p, 20), y: u16(p, 22) });
-      break;
-    case 214: // 怪物：id,?,?,?,name16@8,x@24,y@26,…,def_id@36,hp@40,maxhp@42
-      state.entities.set(u16(p, 0), { id: u16(p, 0), kind: "monster",
-        name: cstr(p.subarray(8, 24)), x: u16(p, 24), y: u16(p, 26),
-        hp: u16(p, 40), maxhp: u16(p, 42) });
-      break;
+    }
     case 215: // 實體刪除：u32 count + n×u16
       for (let i = 0; i < u32(p, 0); i++) state.entities.delete(u16(p, 4 + i * 2));
       break;
@@ -529,14 +843,14 @@ function onInner(op, p) {
     case 221: // 移動：u32 count + n×{id,時間,x,y}
       for (let i = 0; i < u32(p, 0); i++) {
         const o = 4 + i * 8, id = u16(p, o), x = u16(p, o + 4), y = u16(p, o + 6);
-        if (state.me && id === state.me.id) { state.me.x = x; state.me.y = y; renderMe(); }
+        if (state.me && id === state.me.id) { moveEntityTo(state.me, x, y); renderMe(); }
         const e = state.entities.get(id);
-        if (e) { e.x = x; e.y = y; }
+        if (e) moveEntityTo(e, x, y);
       }
       break;
     case 223: // 傳送/重生：id,x,y,0
       if (state.me && u16(p, 0) === state.me.id) {
-        state.me.x = u16(p, 2); state.me.y = u16(p, 4); renderMe();
+        moveEntityTo(state.me, u16(p, 2), u16(p, 4), true); renderMe();
         sysChat("你已回到出生點。");
       }
       break;
@@ -555,7 +869,8 @@ function onInner(op, p) {
       const target = u16(p, 4);
       const e = state.entities.get(target);
       const at = (state.me && target === state.me.id) ? state.me : e;
-      if (at) state.floats.push({ x: at.x, y: at.y, text: "-" + u16(p, 0),
+      if (at) state.floats.push({ x: at.rx ?? at.x, y: at.ry ?? at.y,
+                                  text: "-" + u16(p, 0),
                                   t: performance.now() });
       break;
     }
@@ -643,17 +958,66 @@ function sendOption(opt) {
   innerSend(105, concat(packU16(state.me.id, state.dialogNpc),
                         new Uint8Array([opt, 0, 0, 0])));
 }
+// NPC 對話：底部對話框（NPC 名 + 打字機本文 + 選項按鈕，數字鍵 1-9 可選）
+// 送包（op105/106/107）邏輯與舊側欄版完全相同，只換呈現。
+let dlgType = { full: "", shown: 0, timer: null };
+function dlgStopType() {
+  if (dlgType.timer) { clearInterval(dlgType.timer); dlgType.timer = null; }
+}
+function dlgSetText(full) {
+  const el = $("dlgText");
+  if (full === dlgType.full) return;
+  // 本文續接（304 多筆 append）時從已顯示處接著打，換新對話才重頭
+  dlgType.shown = full.startsWith(dlgType.full) ? dlgType.shown : 0;
+  dlgType.full = full;
+  dlgStopType();
+  el.textContent = full.slice(0, dlgType.shown);
+  if (dlgType.shown < full.length) {
+    dlgType.timer = setInterval(() => {
+      dlgType.shown = Math.min(full.length, dlgType.shown + 2);
+      el.textContent = full.slice(0, dlgType.shown);
+      el.scrollTop = el.scrollHeight;
+      if (dlgType.shown >= full.length) dlgStopType();
+    }, 16);
+  }
+}
+$("dlgText").onclick = () => { // 點本文跳過打字機顯示全文
+  dlgStopType(); dlgType.shown = dlgType.full.length;
+  $("dlgText").textContent = dlgType.full;
+};
 function renderDialog() {
-  const el = $("dialog");
-  if (!state.dialogNpc && !state.shop) { el.style.display = "none"; return; }
-  el.style.display = "block"; el.innerHTML = "";
-  const t = document.createElement("div");
-  t.textContent = state.dialogText;
-  el.appendChild(t);
+  const box = $("dialogBox"), opts = $("dlgOpts");
+  if (!state.dialogNpc && !state.shop) {
+    box.classList.remove("on"); dlgStopType(); dlgType = { full: "", shown: 0, timer: null };
+    return;
+  }
+  const npcId = state.dialogNpc || (state.shop && state.shop.npc);
+  const npc = state.entities.get(npcId);
+  const npcName = npc ? npc.name : "NPC";
+  $("dlgName").textContent = npcName;
+  $("dlgAvatar").textContent = npcName.slice(0, 1) || "?";
+  box.classList.add("on");
+  dlgSetText(state.dialogText ||
+    (state.shop ? "歡迎光臨，想買點什麼？" : ""));
+  opts.innerHTML = "";
+  let optNo = 0;
   const btn = (label, fn) => {
     const b = document.createElement("button");
-    b.textContent = label; b.onclick = fn;
-    b.style.margin = "4px 4px 0 0"; el.appendChild(b);
+    b.className = "dlgOpt"; b.dataset.opt = ++optNo;
+    const k = document.createElement("span"); k.className = "key";
+    k.textContent = optNo <= 9 ? optNo : "";
+    b.append(k, document.createTextNode(label));
+    b.onclick = fn; opts.appendChild(b);
+  };
+  const shopRow = (name, priceText, btnLabel, fn) => {
+    const d = document.createElement("div"); d.className = "shopRow";
+    const n = document.createElement("span"); n.className = "grow";
+    n.textContent = name;
+    const pr = document.createElement("span"); pr.className = "price";
+    pr.textContent = priceText;
+    const b = document.createElement("button"); b.textContent = btnLabel;
+    b.onclick = fn;
+    d.append(n, pr, b); opts.appendChild(d);
   };
   if (state.selectCount > 0) {
     // 通用選項（op105）：SELECT 與 BANK waiting 共用此路；
@@ -672,74 +1036,149 @@ function renderDialog() {
     btn("離開", () => sendOption(5));
   } else if (state.shop && state.shop.mode === 1) {
     state.shop.rows.forEach((r, i) => {
-      const d = document.createElement("div");
-      d.textContent = `${itemNames[r.item] || "物品 #" + r.item}` +
-        ` 買價 ${r.a} 賣價 ${r.sell} `;
-      const b = document.createElement("button");
-      b.textContent = "買 1";
-      b.onclick = () => { // op106 位置序 entries 補齊整張清單
-        const parts = [packU16(state.shop.npc, state.shop.rows.length)];
-        state.shop.rows.forEach((row, j) =>
-          parts.push(packU16(row.item, j === i ? 1 : 0)));
-        innerSend(106, concat(...parts));
-      };
-      d.appendChild(b); el.appendChild(d);
+      shopRow(itemNames[r.item] || "物品 #" + r.item,
+        `買價 ${r.a}・賣價 ${r.sell}`, "買 1", () => {
+          // op106 位置序 entries 補齊整張清單
+          const parts = [packU16(state.shop.npc, state.shop.rows.length)];
+          state.shop.rows.forEach((row, j) =>
+            parts.push(packU16(row.item, j === i ? 1 : 0)));
+          innerSend(106, concat(...parts));
+        });
     });
     btn("改賣東西", () => sendOption(2));
     btn("離開", () => sendOption(5));
   } else if (state.shop && state.shop.mode === 2) {
     for (const r of state.shop.rows) {
-      const d = document.createElement("div");
-      d.textContent = `${itemNames[r.item] || "物品 #" + r.item}` +
-        ` ×${r.amount} 賣價 ${r.sell} `;
-      const b = document.createElement("button");
-      b.textContent = "賣 1";
-      b.onclick = () => innerSend(107, concat(
-        packU16(state.shop.npc, 1), packU16(r.a, 1))); // a=背包格
-      d.appendChild(b); el.appendChild(d);
+      shopRow(`${itemNames[r.item] || "物品 #" + r.item} ×${r.amount}`,
+        `賣價 ${r.sell}`, "賣 1", () => innerSend(107, concat(
+          packU16(state.shop.npc, 1), packU16(r.a, 1)))); // a=背包格
     }
     btn("改買東西", () => sendOption(1));
     btn("離開", () => sendOption(5));
   }
 }
+// 稀有度：server 未送稀有度欄位，依物品名關鍵字啟發式分級，純裝飾【推斷】
+const RARITY = [
+  { n: "普通", c: "#cbbf9e" }, { n: "優良", c: "#9ad8a8" },
+  { n: "稀有", c: "#9ab8f0" }, { n: "史詩", c: "#d0a8f5" },
+];
+function rarityOf(name) {
+  if (/瑪瑙|玛瑙|鑽|钻|龍|龙|聖|圣/.test(name)) return 3;
+  if (/金|銀|银|鋼|钢|魔法|法袍/.test(name)) return 2;
+  if (/鐵|铁|鏈|链|皮甲|皮靴/.test(name)) return 1;
+  return 0;
+}
+function showTooltip(ev, title, titleColor, lines) {
+  const tt = $("tooltip");
+  tt.innerHTML = "";
+  const t = document.createElement("div"); t.className = "ttName";
+  t.textContent = title; if (titleColor) t.style.color = titleColor;
+  tt.appendChild(t);
+  for (const line of lines) {
+    const d = document.createElement("div"); d.className = "ttSub";
+    d.textContent = line; tt.appendChild(d);
+  }
+  tt.style.display = "block";
+  moveTooltip(ev);
+}
+function moveTooltip(ev) {
+  const tt = $("tooltip");
+  tt.style.left = Math.min(ev.clientX + 14, innerWidth - 250) + "px";
+  tt.style.top = Math.min(ev.clientY + 14, innerHeight - 110) + "px";
+}
+function hideTooltip() { $("tooltip").style.display = "none"; }
+function makeCell(grid, opt) {
+  // opt: {glyph,name,amount,rarity,pips,onclick,tooltip:[title,color,lines]}
+  const d = document.createElement("div");
+  d.className = "cell" + (opt.rarity ? " r" + opt.rarity : "");
+  const g = document.createElement("div"); g.className = "glyph";
+  g.textContent = opt.glyph; d.appendChild(g);
+  if (opt.pips) {
+    const p = document.createElement("div"); p.className = "pips";
+    p.textContent = "●".repeat(Math.min(opt.pips, 10)); d.appendChild(p);
+  }
+  if (opt.amount > 1) {
+    const a = document.createElement("div"); a.className = "amt";
+    a.textContent = "×" + opt.amount; d.appendChild(a);
+  }
+  if (opt.name) {
+    const n = document.createElement("div"); n.className = "nm";
+    n.textContent = opt.name; d.appendChild(n);
+  }
+  if (opt.onclick) d.onclick = opt.onclick;
+  if (opt.tooltip) {
+    d.addEventListener("mouseenter", ev => showTooltip(ev, ...opt.tooltip));
+    d.addEventListener("mousemove", moveTooltip);
+    d.addEventListener("mouseleave", hideTooltip);
+  }
+  grid.appendChild(d);
+  return d;
+}
+function padGrid(grid, count, minCells) {
+  const target = Math.max(minCells, Math.ceil(count / 5) * 5);
+  for (let i = count; i < target; i++) {
+    const d = document.createElement("div");
+    d.className = "cell emptySlot"; grid.appendChild(d);
+  }
+}
 function renderPanel() {
-  // 面板標題數量統計（分頁按鈕）
+  // 面板標題數量統計（分頁按鈕）+ 目前分頁高亮
   const tabLabel = { inv: `背包（${state.inv.length}）`,
                      equip: `裝備（${state.equip.length}）`,
                      skill: `技能（${state.skills.length}）` };
-  for (const b of document.querySelectorAll(".tabs button"))
+  for (const b of document.querySelectorAll(".tabs button")) {
     b.textContent = tabLabel[b.dataset.panel];
+    b.classList.toggle("active", b.dataset.panel === state.panel);
+  }
+  hideTooltip();
   const el = $("panel"); el.innerHTML = "";
-  const add = (text, onclick) => {
-    const d = document.createElement("div"); d.className = "item";
-    d.textContent = text; if (onclick) d.onclick = onclick;
-    el.appendChild(d);
+  const head = document.createElement("div"); head.className = "panelHead";
+  el.appendChild(head);
+  const grid = document.createElement("div"); grid.className = "grid";
+  el.appendChild(grid);
+  const itemCell = (r, subLabel, actionHint, onclick) => {
+    const name = itemNames[r.item] || "物品 #" + r.item;
+    const rar = rarityOf(name);
+    makeCell(grid, {
+      glyph: name.slice(0, 1), name, amount: r.amount, rarity: rar, onclick,
+      tooltip: [name, RARITY[rar].c,
+        [`${RARITY[rar].n}・物品 #${r.item}`, `${subLabel}・數量 ${r.amount}`,
+         actionHint]],
+    });
   };
   if (state.panel === "inv") {
     const total = state.inv.reduce((n, r) => n + r.amount, 0);
-    add(`背包：${state.inv.length} 格・物品共 ${total} 件`);
-    if (!state.inv.length) add("背包是空的");
+    head.textContent = `背包：${state.inv.length} 格・物品共 ${total} 件` +
+      (state.inv.length ? "（點格子使用）" : "・背包是空的");
     for (const r of state.inv)
-      add(`格 ${r.idx}：物品 #${r.item} ×${r.amount}（點一下使用）`,
-          () => innerSend(108, packU16(state.me.id, r.idx)));
+      itemCell(r, `格 ${r.idx}`, "點一下使用",
+        () => innerSend(108, packU16(state.me.id, r.idx)));
+    padGrid(grid, state.inv.length, 15);
   } else if (state.panel === "equip") {
-    add(`裝備：${state.equip.length} 件`);
-    if (!state.equip.length) add("尚未裝備任何物品");
+    head.textContent = `裝備：${state.equip.length} 件` +
+      (state.equip.length ? "" : "・尚未裝備任何物品");
     for (const r of state.equip)
-      add(`部位 ${r.idx}：物品 #${r.item} ×${r.amount}`);
+      itemCell(r, `部位 ${r.idx}`, "已裝備", null);
+    padGrid(grid, state.equip.length, 10);
   } else {
-    add(`技能：共 ${state.skills.length} 個`);
-    if (!state.skills.length) add("尚未學會技能");
-    for (const s of state.skills)
-      add(`技能 #${s.id} Lv.${s.level}（點一下對目標施放）`, () => {
-        if (!state.target) { sysChat("先點一隻怪物選取目標。"); return; }
-        // 112：me,0,0,skillId(u8),target,x,y,0（形狀同 e2e）
-        innerSend(112, concat(packU16(state.me.id, 0),
-          new Uint8Array([0, s.id & 0xff]),
-          packU16(state.target, state.me.x, state.me.y, 0)));
+    head.textContent = `技能：共 ${state.skills.length} 個` +
+      (state.skills.length ? "（點格子對目前目標施放）" : "・尚未學會技能");
+    for (const sk of state.skills)
+      makeCell(grid, {
+        glyph: "✦", name: `技能 #${sk.id}`, amount: 0,
+        rarity: sk.level >= 5 ? 2 : sk.level >= 3 ? 1 : 0, pips: sk.level,
+        onclick: () => {
+          if (!state.target) { sysChat("先點一隻怪物選取目標。"); return; }
+          // 112：me,0,0,skillId(u8),target,x,y,0（形狀同 e2e）
+          innerSend(112, concat(packU16(state.me.id, 0),
+            new Uint8Array([0, sk.id & 0xff]),
+            packU16(state.target, state.me.x, state.me.y, 0)));
+        },
+        tooltip: [`技能 #${sk.id}`, "#e8c97a",
+          [`等級 Lv.${sk.level}`, "點一下對目前目標施放"]],
       });
+    padGrid(grid, state.skills.length, 10);
   }
-  if (!el.children.length) el.innerHTML = '<div class="empty">（無資料）</div>';
 }
 for (const b of document.querySelectorAll(".tabs button"))
   b.onclick = () => { state.panel = b.dataset.panel; renderPanel(); };
@@ -774,13 +1213,21 @@ const canvas = $("map"), ctx = canvas.getContext("2d");
 const CELL = 36, VIEW_W = canvas.width / CELL, VIEW_H = canvas.height / CELL;
 function cam() {
   const me = state.me || { x: 100, y: 100 };
-  return { x: me.x - VIEW_W / 2, y: me.y - VIEW_H / 2 };
+  // 鏡頭跟顯示座標（rx/ry），移動時平滑捲動而非跳格
+  return { x: (me.rx ?? me.x) - VIEW_W / 2, y: (me.ry ?? me.y) - VIEW_H / 2 };
 }
-function draw() {
+let lastDrawT = 0;
+function draw(now) {
   requestAnimationFrame(draw);
+  const dt = Math.min(0.05, lastDrawT ? (now - lastDrawT) / 1000 : 0.016);
+  lastDrawT = now;
   if (!$("gameScreen").classList.contains("on") || !state.me) return;
-  const c = cam(), me = state.me;
-  // 背景：map<id>.png 整圖對應 mapW×mapH 格，裁視野；缺失棋盤色塊
+  const me = state.me;
+  stepRender(me, dt);
+  for (const e of state.entities.values()) stepRender(e, dt);
+  const c = cam();
+  // 背景：map<id>.png 整圖墊底（裁視野）；有 Mel ground（map10/13）
+  // 再疊真 tile 貼圖取代之；整圖缺失時棋盤色塊。無 ground 的圖維持整圖。
   if (assets.mapImg) {
     const img = assets.mapImg;
     ctx.drawImage(img,
@@ -795,6 +1242,7 @@ function draw() {
       ctx.fillRect(gx * CELL, gy * CELL, CELL, CELL);
     }
   }
+  drawGround(c); // Mel ground tile（無資產回傳 false，維持整圖/棋盤）
   // blk 格子：1=可走、2=阻擋、0=邊界（NPC 座標統計實測）；
   // 阻擋/邊界疊暗色
   const grid = assets.map && assets.map.grid;
@@ -822,41 +1270,56 @@ function draw() {
     ctx.fillRect(px(g.x) - 5, py(g.y) - 5, 10, 10);
     label(`#${g.item}`, px(g.x), py(g.y) - 12, "#e8c97a");
   }
-  // 實體：名稱 + 色點（NPC 綠/怪物紅/玩家藍）
+  // 實體 + 主角依顯示 y 排序繪製（下方者蓋上方者）；有 body 圖播幀，
+  // 沒有 fallback 色點 + 朝向指示。NPC 綠/怪物紅/玩家藍/主角金。
   const colors = { npc: "#5ac86e", monster: "#e05a4a", player: "#5a8ae0" };
-  for (const e of state.entities.values()) {
-    ctx.fillStyle = colors[e.kind] || "#ccc";
-    ctx.beginPath(); ctx.arc(px(e.x), py(e.y), 11, 0, Math.PI * 2); ctx.fill();
-    if (state.target === e.id) {
+  const dirVec = { down: [0, 1], up: [0, -1], left: [-1, 0], right: [1, 0] };
+  const drawables = [...state.entities.values()].map(e => ({ e, isMe: false }));
+  drawables.push({ e: me, isMe: true });
+  drawables.sort((a, b) => a.e.ry - b.e.ry);
+  for (const { e, isMe } of drawables) {
+    const sx = px(e.rx), sy = py(e.ry);
+    // 影子
+    ctx.fillStyle = "rgba(0,0,0,.35)";
+    ctx.beginPath(); ctx.ellipse(sx, sy + 12, 13, 5, 0, 0, Math.PI * 2); ctx.fill();
+    if (!isMe && state.target === e.id) { // 選取圈（脈動）
       ctx.strokeStyle = "#ffd76e"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(px(e.x), py(e.y), 15, 0, Math.PI * 2); ctx.stroke();
-      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 16 + 2 * Math.sin(now / 160), 0, Math.PI * 2);
+      ctx.stroke(); ctx.lineWidth = 1;
     }
-    label(e.name, px(e.x), py(e.y) - 18, "#fff");
-    if (e.maxhp) hpBar(px(e.x), py(e.y) + 14, e.hp, e.maxhp);
+    let topY = drawEntitySprite(e, isMe, sx, sy); // 真幀（manifest）
+    if (topY === null) { // 未載完/查無對映：色點 fallback（保留）
+      const bob = e.moving ? Math.abs(Math.sin((e.animT || 0) * 10)) * 3 : 0;
+      ctx.fillStyle = isMe ? "#ffd76e" : (colors[e.kind] || "#ccc");
+      ctx.beginPath(); ctx.arc(sx, sy - bob, 11, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.stroke();
+      const v = dirVec[e.dir || "down"]; // 朝向小三角
+      ctx.fillStyle = "#fff7e0";
+      ctx.beginPath();
+      ctx.moveTo(sx + v[0] * 16, sy - bob + v[1] * 16);
+      ctx.lineTo(sx + v[0] * 9 - v[1] * 5, sy - bob + v[1] * 9 + v[0] * 5);
+      ctx.lineTo(sx + v[0] * 9 + v[1] * 5, sy - bob + v[1] * 9 - v[0] * 5);
+      ctx.closePath(); ctx.fill();
+      topY = sy - bob - 14;
+    }
+    label(e.name, sx, topY, isMe ? "#ffd76e" : "#fff", 13, true);
+    if (e.maxhp) hpBar(sx, sy + 16, e.hp, e.maxhp);
   }
-  // 玩家：body_female1.png 裁一格，缺失用金色點
-  if (assets.bodyImg) {
-    const img = assets.bodyImg;
-    // manifest 未標格尺寸時，body_female1 首格實測約 32×64【推斷】
-    const fw = assets.bodyFrame ? assets.bodyFrame.w : 32;
-    const fh = assets.bodyFrame ? assets.bodyFrame.h : 64;
-    ctx.drawImage(img, 0, 0, fw, fh, px(me.x) - 16, py(me.y) - 36, 32, 64);
-  } else {
-    ctx.fillStyle = "#ffd76e";
-    ctx.beginPath(); ctx.arc(px(me.x), py(me.y), 12, 0, Math.PI * 2); ctx.fill();
-  }
-  label(me.name, px(me.x), py(me.y) - 42, "#ffd76e");
-  hpBar(px(me.x), py(me.y) + 16, me.hp, me.maxhp);
+  drawMinimap(now);
   // 傷害數字
-  const now = performance.now();
   state.floats = state.floats.filter(f => now - f.t < 1200);
   for (const f of state.floats)
     label(f.text, px(f.x), py(f.y) - 30 - (now - f.t) / 40, "#ff8a7a", 16);
 }
-function label(text, x, y, color, size) {
+function label(text, x, y, color, size, plate) {
   ctx.font = `bold ${size || 13}px "Noto Sans TC",sans-serif`;
   ctx.textAlign = "center";
+  if (plate && text) { // 名牌底
+    const w = ctx.measureText(text).width + 10;
+    ctx.fillStyle = "rgba(10,12,16,.55)";
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - 12, w, 16, 8); ctx.fill();
+  }
   ctx.fillStyle = "rgba(0,0,0,.65)";
   ctx.fillText(text, x + 1, y + 1);
   ctx.fillStyle = color;
@@ -864,9 +1327,70 @@ function label(text, x, y, color, size) {
 }
 function hpBar(x, y, hp, maxhp) {
   if (!maxhp) return;
+  const frac = Math.max(0, Math.min(1, hp / maxhp));
   ctx.fillStyle = "#101216"; ctx.fillRect(x - 16, y, 32, 5);
-  ctx.fillStyle = "#b03a2e";
-  ctx.fillRect(x - 15, y + 1, 30 * Math.max(0, hp) / maxhp, 3);
+  ctx.fillStyle = frac > 0.5 ? "#4a9e5c" : frac > 0.25 ? "#d8a03a" : "#b03a2e";
+  ctx.fillRect(x - 15, y + 1, 30 * frac, 3);
+}
+
+// ---------- 小地圖（右上角：blk 底圖 + 視野框 + 實體/玩家點）----------
+const mmCanvas = $("minimap"), mmCtx = mmCanvas.getContext("2d");
+let mmLast = 0, mmLabelText = "";
+function minimapBase() {
+  const grid = assets.map && assets.map.grid;
+  const hasGrid = grid && grid.length >= mapW() * mapH();
+  const key = `${state.mapId}:${hasGrid ? grid.length : 0}:${assets.mapImg ? 1 : 0}`;
+  if (mmCache && mmCache.key === key) return mmCache.canvas;
+  const off = document.createElement("canvas");
+  off.width = mmCanvas.width; off.height = mmCanvas.height;
+  const g = off.getContext("2d"), W = off.width, H = off.height;
+  if (assets.mapImg) g.drawImage(assets.mapImg, 0, 0, W, H);
+  else { g.fillStyle = "#2e4423"; g.fillRect(0, 0, W, H); }
+  if (hasGrid) {
+    // blk：1=可走、2=阻擋、0=邊界；逐像素取樣疊色（底圖快取，只算一次）
+    const img = g.getImageData(0, 0, W, H), d = img.data;
+    for (let py2 = 0; py2 < H; py2++) for (let px2 = 0; px2 < W; px2++) {
+      const cell = grid[Math.floor(py2 / H * mapH()) * mapW() +
+                        Math.floor(px2 / W * mapW())];
+      const i = (py2 * W + px2) * 4;
+      if (cell === 0) { d[i] = 10; d[i + 1] = 12; d[i + 2] = 16; }
+      else if (cell !== 1) { // 阻擋：壓暗
+        d[i] *= 0.35; d[i + 1] *= 0.35; d[i + 2] = d[i + 2] * 0.35 + 14;
+      } else if (!assets.mapImg) { d[i] = 46; d[i + 1] = 68; d[i + 2] = 35; }
+    }
+    g.putImageData(img, 0, 0);
+  }
+  mmCache = { key, canvas: off };
+  return off;
+}
+function drawMinimap(now) {
+  if (now - mmLast < 120 || !state.me) return; // 節流 ~8fps 足夠
+  mmLast = now;
+  const W = mmCanvas.width, H = mmCanvas.height, me = state.me;
+  const sx = x => x / mapW() * W, sy = y => y / mapH() * H;
+  mmCtx.drawImage(minimapBase(), 0, 0);
+  const c = cam(); // 目前視野框
+  mmCtx.strokeStyle = "rgba(255,247,224,.75)"; mmCtx.lineWidth = 1;
+  mmCtx.strokeRect(sx(c.x), sy(c.y), VIEW_W / mapW() * W, VIEW_H / mapH() * H);
+  mmCtx.fillStyle = "#e8c97a"; // 地面物品
+  for (const gr of state.ground.values())
+    mmCtx.fillRect(sx(gr.x) - 1, sy(gr.y) - 1, 2, 2);
+  const colors = { npc: "#5ac86e", monster: "#e05a4a", player: "#5a8ae0" };
+  for (const e of state.entities.values()) {
+    mmCtx.fillStyle = colors[e.kind] || "#ccc";
+    mmCtx.beginPath(); mmCtx.arc(sx(e.rx ?? e.x), sy(e.ry ?? e.y), 2.2, 0, Math.PI * 2);
+    mmCtx.fill();
+  }
+  // 玩家：金點 + 白圈脈動
+  mmCtx.fillStyle = "#ffd76e";
+  mmCtx.beginPath(); mmCtx.arc(sx(me.rx ?? me.x), sy(me.ry ?? me.y), 3, 0, Math.PI * 2);
+  mmCtx.fill();
+  mmCtx.strokeStyle = "#fff";
+  mmCtx.beginPath();
+  mmCtx.arc(sx(me.rx ?? me.x), sy(me.ry ?? me.y), 4.5 + Math.sin(now / 250), 0, Math.PI * 2);
+  mmCtx.stroke();
+  const text = `${mapName() || "地圖 " + state.mapId}（${me.x},${me.y}）`;
+  if (text !== mmLabelText) { mmLabelText = text; $("minimapLabel").textContent = text; }
 }
 requestAnimationFrame(draw);
 
@@ -877,7 +1401,9 @@ canvas.addEventListener("click", ev => {
   const wx = Math.floor(c.x + (ev.clientX - r.left) / r.width * VIEW_W);
   const wy = Math.floor(c.y + (ev.clientY - r.top) / r.height * VIEW_H);
   for (const e of state.entities.values()) {
-    if (e.x === wx && e.y === wy) {
+    // 邏輯格或顯示格（插值中）命中都算點到該實體
+    if ((e.x === wx && e.y === wy) ||
+        (Math.round(e.rx ?? e.x) === wx && Math.round(e.ry ?? e.y) === wy)) {
       state.target = e.id;
       $("targetInfo").textContent =
         `目標：${e.name}（${e.kind === "monster" ? "怪物" : e.kind === "npc" ? "NPC" : "玩家"}）` +
@@ -897,7 +1423,7 @@ canvas.addEventListener("click", ev => {
 function moveTo(x, y) {
   x = Math.max(0, Math.min(mapW() - 1, x));
   y = Math.max(0, Math.min(mapH() - 1, y));
-  state.me.x = x; state.me.y = y; renderMe(); // 樂觀更新，221 廣播校正
+  moveEntityTo(state.me, x, y); renderMe(); // 樂觀更新（顯示 lerp），221 廣播校正
   innerSend(101, packU16(state.me.id, x, y, 0));
 }
 document.addEventListener("keydown", ev => {
@@ -905,6 +1431,10 @@ document.addEventListener("keydown", ev => {
   const tag = document.activeElement && document.activeElement.tagName;
   if (tag === "INPUT" || tag === "TEXTAREA") return;
   const k = ev.key.toLowerCase();
+  if (/^[1-9]$/.test(k) && $("dialogBox").classList.contains("on")) {
+    const b = document.querySelector(`#dlgOpts .dlgOpt[data-opt="${k}"]`);
+    if (b) { ev.preventDefault(); b.click(); return; }
+  }
   const d = { arrowup: [0, -1], w: [0, -1], arrowdown: [0, 1], s: [0, 1],
               arrowleft: [-1, 0], a: [-1, 0], arrowright: [1, 0], d: [1, 0] }[k];
   if (d) { ev.preventDefault(); moveTo(state.me.x + d[0], state.me.y + d[1]); }
