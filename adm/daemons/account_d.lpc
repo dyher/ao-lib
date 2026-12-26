@@ -34,6 +34,7 @@ void setup() {
         "race INTEGER DEFAULT 0, sex INTEGER DEFAULT 0, "
         "map INTEGER DEFAULT 0, x INTEGER DEFAULT 0, y INTEGER DEFAULT 0, "
         "UNIQUE(account_id, slot))");
+    setup_extra_tables();
     // 示範帳號（首次開機種入）：hero/secret + 一名角色
     if (db_exec(db, "SELECT id FROM accounts WHERE name='hero'") == 0) {
         db_exec(db, "INSERT INTO accounts(name,pw) VALUES('hero','secret')");
@@ -118,10 +119,20 @@ int create_char(int account_id, string name) {
 }
 
 int delete_char(int account_id, int slot) {
-    setup();
+    setup(); setup_state_tables(); setup_extra_tables();
     if (!query_char(account_id, slot)) return 0;
-    db_exec(db, "DELETE FROM chars WHERE account_id=" + account_id
-        + " AND slot=" + slot);
+    // 連同狀態/背包/旗標/倉庫/附加欄一併清掉，避免新角色繼承舊 slot 資料
+    string where = " WHERE account_id=" + account_id
+        + " AND slot=" + slot;
+    db_exec(db, "DELETE FROM chars" + where);
+    db_exec(db, "DELETE FROM char_state" + where);
+    db_exec(db, "DELETE FROM inventory" + where);
+    db_exec(db, "DELETE FROM equipment" + where);
+    db_exec(db, "DELETE FROM char_skills" + where);
+    db_exec(db, "DELETE FROM char_flags" + where);
+    db_exec(db, "DELETE FROM bank_state" + where);
+    db_exec(db, "DELETE FROM bank_items" + where);
+    db_exec(db, "DELETE FROM char_extra" + where);
     return 1;
 }
 
@@ -239,4 +250,225 @@ void add_skill(int account_id, int slot, int skill_id) {
     setup(); setup_state_tables();
     db_exec(db, "INSERT OR IGNORE INTO char_skills VALUES("
         + account_id + "," + slot + "," + skill_id + ",1)");
+}
+
+// ---- 內容深化批 A：旗標/倉庫/公會/附加欄持久化 ----
+// char_flags：NPC 事件旗標（CHECK/CHANGE/INC/RANGE/CHECK_NEWBIE）。
+// bank_state/bank_items：倉庫金錢與物品（格 0..29【推斷同背包】）。
+// char_extra：savepoint（1..7 七城，0=未記錄）/稱號/所屬公會，
+// 另開新表避免改舊 chars/char_state 形狀（update_state 位置式寫入）。
+// guilds：公會名唯一，會長角色名+帳號/slot。
+
+void setup_extra_tables() {
+    db_exec(db, "CREATE TABLE IF NOT EXISTS char_flags("
+        "account_id INTEGER, slot INTEGER, flag INTEGER, "
+        "value INTEGER DEFAULT 0, "
+        "UNIQUE(account_id, slot, flag))");
+    db_exec(db, "CREATE TABLE IF NOT EXISTS bank_state("
+        "account_id INTEGER, slot INTEGER, money INTEGER DEFAULT 0, "
+        "UNIQUE(account_id, slot))");
+    db_exec(db, "CREATE TABLE IF NOT EXISTS bank_items("
+        "account_id INTEGER, slot INTEGER, idx INTEGER, "
+        "item_id INTEGER, amount INTEGER, "
+        "UNIQUE(account_id, slot, idx))");
+    db_exec(db, "CREATE TABLE IF NOT EXISTS char_extra("
+        "account_id INTEGER, slot INTEGER, "
+        "savepoint INTEGER DEFAULT 0, title TEXT DEFAULT '', "
+        "guild TEXT DEFAULT '', UNIQUE(account_id, slot))");
+    db_exec(db, "CREATE TABLE IF NOT EXISTS guilds("
+        "name TEXT PRIMARY KEY, leader TEXT, "
+        "leader_account INTEGER, leader_slot INTEGER)");
+}
+
+// ---- 旗標 ----
+int query_char_flag(int account_id, int slot, int flag) {
+    setup(); setup_extra_tables();
+    int rows = db_exec(db, "SELECT value FROM char_flags "
+        "WHERE account_id=" + account_id + " AND slot=" + slot
+        + " AND flag=" + flag);
+    if (rows < 1) return 0;
+    return db_fetch(db, 1)[0];
+}
+
+void set_char_flag(int account_id, int slot, int flag, int value) {
+    setup(); setup_extra_tables();
+    db_exec(db, "INSERT OR REPLACE INTO char_flags VALUES("
+        + account_id + "," + slot + "," + flag + "," + value + ")");
+}
+
+// 進圖一次載入全部旗標（key 為字串，與 session flags 形狀一致）
+mapping query_char_flags(int account_id, int slot) {
+    setup(); setup_extra_tables();
+    mapping out = ([]);
+    int rows = db_exec(db, "SELECT flag,value FROM char_flags "
+        "WHERE account_id=" + account_id + " AND slot=" + slot);
+    for (int r = 1; r <= rows; r++) {
+        mixed *row = db_fetch(db, r);
+        out["" + row[0]] = row[1];
+    }
+    return out;
+}
+
+// ---- 倉庫 ----
+int query_bank_money(int account_id, int slot) {
+    setup(); setup_extra_tables();
+    int rows = db_exec(db, "SELECT money FROM bank_state "
+        "WHERE account_id=" + account_id + " AND slot=" + slot);
+    if (rows < 1) return 0;
+    return db_fetch(db, 1)[0];
+}
+
+void set_bank_money(int account_id, int slot, int money) {
+    setup(); setup_extra_tables();
+    if (money < 0) money = 0;
+    db_exec(db, "INSERT OR REPLACE INTO bank_state VALUES("
+        + account_id + "," + slot + "," + money + ")");
+}
+
+// 回傳 ({ ({idx,item_id,amount}), ... })，形狀同 query_items
+mixed *query_bank_items(int account_id, int slot) {
+    setup(); setup_extra_tables();
+    mixed *out = ({});
+    int rows = db_exec(db, "SELECT idx,item_id,amount FROM bank_items "
+        "WHERE account_id=" + account_id + " AND slot=" + slot
+        + " ORDER BY idx");
+    for (int r = 1; r <= rows; r++)
+        out += ({ db_fetch(db, r) });
+    return out;
+}
+
+void set_bank_item(int account_id, int slot, int idx,
+                   int item_id, int amount) {
+    setup(); setup_extra_tables();
+    if (amount <= 0 || item_id <= 0) {
+        db_exec(db, "DELETE FROM bank_items WHERE account_id="
+            + account_id + " AND slot=" + slot + " AND idx=" + idx);
+        return;
+    }
+    db_exec(db, "INSERT OR REPLACE INTO bank_items VALUES("
+        + account_id + "," + slot + "," + idx + "," + item_id
+        + "," + amount + ")");
+}
+
+// ---- 附加欄（savepoint/稱號/公會）----
+mapping query_char_extra(int account_id, int slot) {
+    setup(); setup_extra_tables();
+    int rows = db_exec(db, "SELECT savepoint,title,guild "
+        "FROM char_extra WHERE account_id=" + account_id
+        + " AND slot=" + slot);
+    if (rows < 1)
+        return ([ "savepoint": 0, "title": "", "guild": "" ]);
+    mixed *row = db_fetch(db, 1);
+    return ([ "savepoint": row[0],
+              "title": row[1] ? row[1] : "",
+              "guild": row[2] ? row[2] : "" ]);
+}
+
+// 部分更新：只寫 mapping 內有給的欄位（先讀現值再整列寫回）
+void update_char_extra(int account_id, int slot, mapping extra) {
+    setup(); setup_extra_tables();
+    mapping cur = query_char_extra(account_id, slot);
+    if (!undefinedp(extra["savepoint"]))
+        cur["savepoint"] = extra["savepoint"];
+    if (!undefinedp(extra["title"])) cur["title"] = extra["title"];
+    if (!undefinedp(extra["guild"])) cur["guild"] = extra["guild"];
+    db_exec(db, "INSERT OR REPLACE INTO char_extra VALUES("
+        + account_id + "," + slot + "," + cur["savepoint"] + ",'"
+        + esc(cur["title"]) + "','" + esc(cur["guild"]) + "')");
+}
+
+void set_savepoint(int account_id, int slot, int savepoint) {
+    update_char_extra(account_id, slot,
+                      ([ "savepoint": savepoint ]));
+}
+
+void set_title(int account_id, int slot, string title) {
+    update_char_extra(account_id, slot, ([ "title": title ]));
+}
+
+void set_char_guild(int account_id, int slot, string guild) {
+    update_char_extra(account_id, slot, ([ "guild": guild ]));
+}
+
+// ---- 公會 ----
+mapping query_guild(string name) {
+    setup(); setup_extra_tables();
+    int rows = db_exec(db, "SELECT name,leader,leader_account,"
+        "leader_slot FROM guilds WHERE name='" + esc(name) + "'");
+    if (rows < 1) return 0;
+    mixed *row = db_fetch(db, 1);
+    return ([ "name": row[0], "leader": row[1],
+              "leader_account": row[2], "leader_slot": row[3] ]);
+}
+
+// 建公會：名稱已被使用回 0；成功回 1（不自動寫 char_extra，
+// 由呼叫端 set_char_guild，方便失敗時不留半套狀態）
+int create_guild(string name, string leader,
+                 int account_id, int slot) {
+    setup(); setup_extra_tables();
+    if (!name || name == "" || query_guild(name)) return 0;
+    mixed r = db_exec(db, "INSERT INTO guilds VALUES('"
+        + esc(name) + "','" + esc(leader) + "',"
+        + account_id + "," + slot + ")");
+    return stringp(r) ? 0 : 1;
+}
+
+// ---- 技能刪除（DELETE_SKILL 事件）----
+void delete_skill(int account_id, int slot, int skill_id) {
+    setup(); setup_state_tables();
+    db_exec(db, "DELETE FROM char_skills WHERE account_id="
+        + account_id + " AND slot=" + slot
+        + " AND skill_id=" + skill_id);
+}
+
+// 清空全部技能，回傳清掉筆數
+int clear_skills(int account_id, int slot) {
+    setup(); setup_state_tables();
+    int n = sizeof(query_skills(account_id, slot));
+    db_exec(db, "DELETE FROM char_skills WHERE account_id="
+        + account_id + " AND slot=" + slot);
+    return n;
+}
+
+// ---- 創角擴充/轉職 ----
+// job 1..7 七城順序【推斷，見 game_d spawn_for_city】、
+// race 0..4（CHECKRACE race_targets 長度 5）、sex 0男/1女
+// （CHECK_SEX truthy=女）。map/x/y 由 game_d 依 job 出生城給定。
+// 舊 create_char(account,name) 保留不動，相容既有呼叫。
+int create_char_job(int account_id, string name, int job, int race,
+                    int sex, int map, int x, int y) {
+    setup();
+    if (!name || name == "" || strlen(name) > 20) return -1;
+    if (job < 0 || job > 7) job = 0;
+    if (race < 0 || race > 4) race = 0;
+    sex = sex ? 1 : 0;
+    mixed *chars = query_chars(account_id);
+    for (int s = 0; s < 3; s++) {
+        if (chars[s]["name"] == name) return -1;
+        if (chars[s]["name"] == "") {
+            mixed r = db_exec(db,
+                "INSERT INTO chars(account_id,slot,name,level,"
+                "job,race,sex,map,x,y) VALUES("
+                + account_id + "," + s + ",'" + esc(name) + "',1,"
+                + job + "," + race + "," + sex + ","
+                + map + "," + x + "," + y + ")");
+            return stringp(r) ? -1 : s;
+        }
+    }
+    return -1;
+}
+
+// 轉職/改種族（CHECK_CLASS 轉職事件鏈或管理用途）
+void update_char_job(int account_id, int slot, int job) {
+    setup();
+    if (job < 0 || job > 7) return;
+    db_exec(db, "UPDATE chars SET job=" + job
+        + " WHERE account_id=" + account_id + " AND slot=" + slot);
+}
+
+void update_char_race(int account_id, int slot, int race) {
+    setup();
+    if (race < 0 || race > 4) return;
+    db_exec(db, "UPDATE chars SET race=" + race
+        + " WHERE account_id=" + account_id + " AND slot=" + slot);
 }

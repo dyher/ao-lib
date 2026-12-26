@@ -42,6 +42,14 @@ void do_sell(int conn, int npc_id, buffer buf, int off, int n);
 void run_npc_event(int conn, int idx);
 void change_map(int conn, int map, int x, int y);
 mapping map_dim(int map);
+mapping spawn_for_city(int city);
+mapping respawn_point(int conn);
+int get_flag(int conn, int flag);
+void set_flag_persist(int conn, int flag, int value);
+void show_bank(int conn);
+void do_bank_option(int conn, int opt);
+void sys_msg(int conn, string text);
+void end_dialog(int conn);
 
 void create() {
     sessions = ([]);
@@ -174,6 +182,9 @@ void on_select(int conn, mapping packet) {
         return;
     }
     mapping spawn = world["spawn"];
+    // 無座標舊角色：依 job 出生城，否則預設出生點
+    if (!ch["map"] && ch["job"] >= 1 && ch["job"] <= 7)
+        spawn = spawn_for_city(ch["job"]);
     sessions[conn]["char"] = ch;
     sessions[conn]["slot"] = slot;
     sessions[conn]["state"] = 20;   // 載入中（原版狀態機）
@@ -181,6 +192,14 @@ void on_select(int conn, mapping packet) {
     sessions[conn]["map"] = ch["map"] ? ch["map"] : spawn["map"];
     sessions[conn]["x"] = ch["x"] ? ch["x"] : spawn["x"];
     sessions[conn]["y"] = ch["y"] ? ch["y"] : spawn["y"];
+    // 旗標/附加欄持久化載入（深化批 A）
+    sessions[conn]["flags"] =
+        load_object(ACCOUNT_D)->query_char_flags(aid, slot);
+    mapping extra = load_object(ACCOUNT_D)->query_char_extra(aid, slot);
+    sessions[conn]["savepoint"] = extra["savepoint"];
+    sessions[conn]["title"] = extra["title"];
+    sessions[conn]["guild"] = extra["guild"];
+    sessions[conn]["pending_guild"] = "";
     mapping dim = map_dim(sessions[conn]["map"]);
     if (sessions[conn]["x"] >= dim["width"]
         || sessions[conn]["y"] >= dim["height"]) {
@@ -207,8 +226,23 @@ void on_create(int conn, mapping packet) {
     int aid = require_account(conn);
     if (!aid) return;
     string name = packet["fields"]["name"];
-    int slot = load_object(ACCOUNT_D)->create_char(aid, name);
-    write("[ao-game] create char " + name + " -> slot " + slot + "\n");
+    // rest 首三 byte = job/race/sex【推斷 www 形狀，偏移未標定】；
+    // job 1..7 七城順序（見 spawn_for_city），不足三 byte 視為 0
+    mixed rest = packet["fields"]["rest"];
+    int job = 0, race = 0, sex = 0;
+    if (rest && sizeof(rest) >= 3) {
+        job = rest[0]; race = rest[1]; sex = rest[2];
+    }
+    if (job < 0 || job > 7) job = 0;
+    if (race < 0 || race > 4) race = 0;
+    sex = sex ? 1 : 0;
+    mapping spawn = job ? spawn_for_city(job) : world["spawn"];
+    int slot = load_object(ACCOUNT_D)->create_char_job(aid, name,
+        job, race, sex, spawn["map"], spawn["x"], spawn["y"]);
+    write("[ao-game] create char " + name + " job=" + job
+        + " race=" + race + " sex=" + sex
+        + " spawn map=" + spawn["map"]
+        + " -> slot " + slot + "\n");
     // 結果碼對映未還原【推斷】：回刷新後列表讓 client 看見結果
     send_char_list(conn);
 }
@@ -246,6 +280,67 @@ void broadcast51(buffer records, int except_conn, int map) {
 mapping map_dim(int map) {
     if (world["maps"] && world["maps"]["" + map])
         return world["maps"]["" + map];
+    return world["spawn"];
+}
+
+// ---- 內容深化批 A：出生城/旗標/重生點 ----
+// job/savepoint 共用七城編號 1..7【推斷順序，savepoint 值與神官
+// 所在城對照驗證一致】：1庫姆戰士 2亞明獵人 3風之聖地神官
+// 4艾米達魔法 5伊卡多煉金 6加利瓦工匠 7法卡傳教士。
+// 座標 fallback 取神官傳送事件（type17）真座標；world.json
+// spawns={"1":{map,x,y},...} 若存在優先採用，但先驗 map 與
+// 該城一致，否則改以 map 反查 spawns（容忍另一種 key 編號）。
+mapping spawn_for_city(int city) {
+    mixed *maps = ({ 0, 4, 10, 13, 17, 19, 21, 23 });
+    mixed *xs = ({ 0, 146, 218, 121, 353, 102, 460, 172 });
+    mixed *ys = ({ 0, 125, 475, 180, 403, 427, 213, 535 });
+    if (city < 1 || city > 7) return world["spawn"];
+    mapping spawns = world["spawns"];
+    if (spawns) {
+        mapping e = spawns["" + city];
+        if (e && e["map"] == maps[city]) return e;
+        foreach (mixed k in keys(spawns))
+            if (spawns[k] && spawns[k]["map"] == maps[city])
+                return spawns[k];
+    }
+    return ([ "map": maps[city], "x": xs[city], "y": ys[city] ]);
+}
+
+// CHECK_CLASS 的 class 編號與 job 七城編號不同【事件鏈對照】：
+// class 1煉金 2獵人 3戰士 4魔法 5傳教 6工匠。
+// 對映 job：煉金5 獵人2 戰士1 魔法4 傳教7（神官3 亦視同）工匠6。
+int class_matches_job(int cls, int job) {
+    if (cls == 1) return job == 5;
+    if (cls == 2) return job == 2;
+    if (cls == 3) return job == 1;
+    if (cls == 4) return job == 4;
+    if (cls == 5) return job == 7 || job == 3;
+    if (cls == 6) return job == 6;
+    return 0;
+}
+
+// 旗標：session 快取 + 變更即寫回 char_flags（進圖時載入）
+int get_flag(int conn, int flag) {
+    mapping sess = sessions[conn];
+    if (!sess["flags"]) sess["flags"] = ([]);
+    return sess["flags"]["" + flag];
+}
+
+void set_flag_persist(int conn, int flag, int value) {
+    mapping sess = sessions[conn];
+    if (!sess["flags"]) sess["flags"] = ([]);
+    sess["flags"]["" + flag] = value;
+    load_object(ACCOUNT_D)->set_char_flag(sess["account_id"],
+        sess["slot"], flag, value);
+}
+
+// 死亡重生點：savepoint 城 > job 出生城 > 預設出生點
+mapping respawn_point(int conn) {
+    mapping sess = sessions[conn];
+    if (sess["savepoint"] >= 1 && sess["savepoint"] <= 7)
+        return spawn_for_city(sess["savepoint"]);
+    int job = sess["char"]["job"];
+    if (job >= 1 && job <= 7) return spawn_for_city(job);
     return world["spawn"];
 }
 
@@ -463,8 +558,32 @@ void on_game_message(int conn, mapping packet) {
             buffer text = buf[off + 8..off + 8 + len - 1];
             write("[ao-game] chat " + sess["char"]["name"]
                 + " len=" + len + "\n");
-            broadcast51(record_chat(0, sess["char"]["name"],
-                sess["char_num"], text), 0, sess["map"]);
+            if (sess["waiting"] == "guild_name") {
+                // ASK_GUILDNAME：下一個聊天訊息即公會名，不廣播
+                string gname = buffer_to_string(text);
+                // 去尾端空白/NUL【推斷 client 形狀】
+                while (strlen(gname) > 0
+                       && (gname[strlen(gname) - 1] == ' '
+                           || gname[strlen(gname) - 1] == 0))
+                    gname = strlen(gname) == 1 ? ""
+                        : gname[0..strlen(gname) - 2];
+                sess["waiting"] = 0;
+                mixed *gt = sess["guild_targets"];
+                if (gname == "" || strlen(gname) > 20) {
+                    sys_msg(conn, "公會名稱不合法");
+                    if (gt && sizeof(gt) > 1)
+                        run_npc_event(conn, gt[1]);
+                    else
+                        end_dialog(conn);
+                } else {
+                    sess["pending_guild"] = gname;
+                    sys_msg(conn, "公會名稱：" + gname);
+                    run_npc_event(conn,
+                        gt && sizeof(gt) > 0 ? gt[0] : 0);
+                }
+            } else
+                broadcast51(record_chat(0, sess["char"]["name"],
+                    sess["char_num"], text), 0, sess["map"]);
         } else if (op == 101) {              // 移動 12B
             if (off + 12 > sizeof(buf)) break;
             total = 12;
@@ -987,9 +1106,114 @@ void end_dialog(int conn) {
     send51(conn, mmorpg_pack("<I", 320));
 }
 
+// ---- 倉庫（BANK type19）----
+// 簡化選項【推斷形狀】：1存錢1000 2領錢1000 3存首件物品
+// 4領首件物品 5離開；op105 回選項，結果 sys_msg 回報，
+// 操作後重顯選單（選 5 才結束對話）。
+void show_bank(int conn) {
+    mapping sess = sessions[conn];
+    int bank_money = load_object(ACCOUNT_D)->query_bank_money(
+        sess["account_id"], sess["slot"]);
+    mixed *bitems = load_object(ACCOUNT_D)->query_bank_items(
+        sess["account_id"], sess["slot"]);
+    string text = "倉庫服務\n身上金錢：" + sess["money"]
+        + " 倉庫金錢：" + bank_money
+        + " 倉庫物品：" + sizeof(bitems) + " 件\n"
+        + "[1] 存錢 1000\n[2] 領錢 1000\n"
+        + "[3] 存入首件物品\n[4] 領取首件物品\n[5] 離開";
+    buffer recs = record_dialog(sess["chat_npc"], text);
+    recs += mmorpg_pack("<IHHHHHHHH", 303, sess["chat_npc"],
+                        0, 5, 0, 0, 0, 0, 0);
+    send51(conn, recs);
+}
+
+void do_bank_option(int conn, int opt) {
+    mapping sess = sessions[conn];
+    object acct = load_object(ACCOUNT_D);
+    int aid = sess["account_id"], slot = sess["slot"];
+    if (opt == 5) { end_dialog(conn); return; }
+    if (opt == 1) {                      // 存錢 1000
+        if (sess["money"] < 1000) {
+            sys_msg(conn, "金錢不足，無法存入 1000");
+        } else {
+            sess["money"] -= 1000;
+            acct->set_bank_money(aid, slot,
+                acct->query_bank_money(aid, slot) + 1000);
+            save_state(conn);
+            sys_msg(conn, "已存入 1000，倉庫金錢："
+                + acct->query_bank_money(aid, slot));
+        }
+    } else if (opt == 2) {               // 領錢 1000
+        int bm = acct->query_bank_money(aid, slot);
+        if (bm < 1000) {
+            sys_msg(conn, "倉庫金錢不足，無法領取 1000");
+        } else {
+            acct->set_bank_money(aid, slot, bm - 1000);
+            sess["money"] += 1000;
+            save_state(conn);
+            sys_msg(conn, "已領取 1000，倉庫金錢：" + (bm - 1000));
+        }
+    } else if (opt == 3) {               // 存首件物品（整格）
+        mixed *inv = acct->query_items(aid, slot, 0);
+        if (!sizeof(inv)) {
+            sys_msg(conn, "背包沒有可存入的物品");
+        } else {
+            mixed *bitems = acct->query_bank_items(aid, slot);
+            int bidx = -1;
+            for (int i = 0; i < sizeof(bitems); i++)
+                if (bitems[i][1] == inv[0][1]) bidx = i;
+            if (bidx >= 0) {
+                acct->set_bank_item(aid, slot, bitems[bidx][0],
+                    inv[0][1], bitems[bidx][2] + inv[0][2]);
+                acct->set_item(aid, slot, 0, inv[0][0],
+                               inv[0][1], 0);
+                sys_msg(conn, "已存入物品 " + inv[0][1]
+                    + " x" + inv[0][2]);
+            } else {
+                int free_idx = -1;
+                for (int i = 0; i < 30 && free_idx < 0; i++) {
+                    int used = 0;
+                    for (int j = 0; j < sizeof(bitems); j++)
+                        if (bitems[j][0] == i) used = 1;
+                    if (!used) free_idx = i;
+                }
+                if (free_idx < 0) {
+                    sys_msg(conn, "倉庫已滿");
+                } else {
+                    acct->set_bank_item(aid, slot, free_idx,
+                                        inv[0][1], inv[0][2]);
+                    acct->set_item(aid, slot, 0, inv[0][0],
+                                   inv[0][1], 0);
+                    sys_msg(conn, "已存入物品 " + inv[0][1]
+                        + " x" + inv[0][2]);
+                }
+            }
+        }
+    } else if (opt == 4) {               // 領首件物品
+        mixed *bitems = acct->query_bank_items(aid, slot);
+        if (!sizeof(bitems)) {
+            sys_msg(conn, "倉庫沒有可領取的物品");
+        } else if (!add_item(conn, bitems[0][1], bitems[0][2])) {
+            sys_msg(conn, "背包已滿，無法領取");
+        } else {
+            acct->set_bank_item(aid, slot, bitems[0][0],
+                                bitems[0][1], 0);
+            sys_msg(conn, "已領取物品 " + bitems[0][1]
+                + " x" + bitems[0][2]);
+        }
+    } else {
+        show_bank(conn);
+        return;
+    }
+    buffer recs = record_money(conn);
+    recs += record_item_summary(conn, 0);
+    send51(conn, recs);
+    show_bank(conn);
+}
+
 // 事件鏈執行：MESSAGE 連送、STORE/SELECT 等 op105、
 // CHECK 類跳轉、GET/WANT/HEAL/TELEPORT 結算，其餘記錄跳過。
-// 比較方向與旗標語意【推斷】（旗標未持久化，CHECK_FLAG 走 false）。
+// 旗標已持久化（char_flags）；比較方向語意【推斷】。
 void run_npc_event(int conn, int idx) {
     mapping sess = sessions[conn];
     mapping npc = npc_data["npcs"]["" + sess["chat_def"]];
@@ -1082,27 +1306,23 @@ void run_npc_event(int conn, int idx) {
             return;
         } else if (t == 18) {            // JUMPEVENT
             idx = ev["target"];
-        } else if (t == 15) {            // CHECK_FLAG（旗標==value）
-            if (!sess["flags"]) sess["flags"] = ([]);
-            int fv = sess["flags"]["" + ev["flag"]];
-            idx = fv == ev["value"] ? ev["true_target"]
-                                    : ev["false_target"];
+        } else if (t == 15) {            // CHECK_FLAG（持久化旗標）
+            idx = get_flag(conn, ev["flag"]) == ev["value"]
+                ? ev["true_target"] : ev["false_target"];
         } else if (t == 16) {            // CHANGE_FLAG
-            if (!sess["flags"]) sess["flags"] = ([]);
-            sess["flags"]["" + ev["flag"]] = ev["value"];
+            set_flag_persist(conn, ev["flag"], ev["value"]);
             idx++;
         } else if (t == 27) {            // FLAG_INC
-            if (!sess["flags"]) sess["flags"] = ([]);
-            sess["flags"]["" + ev["flag"]] =
-                sess["flags"]["" + ev["flag"]] + 1;
+            set_flag_persist(conn, ev["flag"],
+                             get_flag(conn, ev["flag"]) + 1);
             idx++;
         } else if (t == 28) {            // FLAG_RANGE
-            if (!sess["flags"]) sess["flags"] = ([]);
-            int fv = sess["flags"]["" + ev["flag"]];
+            int fv = get_flag(conn, ev["flag"]);
             idx = fv >= ev["range_lo"] && fv <= ev["range_hi"]
                 ? ev["true_target"] : ev["false_target"];
-        } else if (t == 6) {             // CHECK_CLASS（職業未建模）
-            idx = ev["false_target"];
+        } else if (t == 6) {             // CHECK_CLASS（比 job）
+            idx = class_matches_job(ev["class"], sess["char"]["job"])
+                ? ev["true_target"] : ev["false_target"];
         } else if (t == 8) {             // CHECK_SKILL
             int have = 0;
             mixed *rows = load_object(ACCOUNT_D)->query_skills(
@@ -1113,7 +1333,141 @@ void run_npc_event(int conn, int idx) {
         } else if (t == 7) {             // CHECK_SEX
             idx = sess["char"]["sex"] ? ev["female_target"]
                                       : ev["male_target"];
-        } else {                         // BANK/旗標/公會等未建模
+        } else if (t == 19) {            // BANK 倉庫
+            sess["waiting"] = "bank";
+            show_bank(conn);
+            return;
+        } else if (t == 20) {            // DELETE_SKILL 清空技能
+            int n = load_object(ACCOUNT_D)->clear_skills(
+                sess["account_id"], sess["slot"]);
+            send51(conn, record_skill_summary(conn));
+            sys_msg(conn, "已遺忘全部技能（" + n + " 項）");
+            idx++;
+        } else if (t == 21) {            // SAVEPOINT 記錄傳送點
+            sess["savepoint"] = ev["savepoint"];
+            load_object(ACCOUNT_D)->set_savepoint(
+                sess["account_id"], sess["slot"], ev["savepoint"]);
+            sys_msg(conn, "已記錄傳送點");
+            idx++;
+        } else if (t == 22) {            // CHANGE_NAME 稱號
+            sess["title"] = ev["name_big5"];
+            load_object(ACCOUNT_D)->set_title(sess["account_id"],
+                sess["slot"], ev["name_big5"]);
+            sys_msg(conn, "獲得稱號：" + ev["name_big5"]);
+            idx++;
+        } else if (t == 23) {            // GETRANDOMITEM 機率給物
+            // choices 依序為門檻【推斷】：roll<chance 即中該項
+            // （chance 遞增、末項 10000 保底的形狀符合門檻讀法）
+            int roll = random(10000);
+            mixed *choices = ev["choices"];
+            for (int i = 0; i < sizeof(choices); i++) {
+                if (roll < choices[i]["chance_per_10000"]) {
+                    int iid = choices[i]["item"]["item_id"];
+                    if (iid > 0) {
+                        add_item(conn, iid, 1);
+                        send51(conn, record_item_summary(conn, 0));
+                        sys_msg(conn, "獲得物品："
+                            + choices[i]["item"]["name"]);
+                    }
+                    break;
+                }
+            }
+            idx++;
+        } else if (t == 24) {            // CHECKRACE 依種族跳轉
+            int race = sess["char"]["race"];
+            mixed *rt = ev["race_targets"];
+            if (race >= 0 && race < sizeof(rt)) idx = rt[race];
+            else idx++;
+        } else if (t == 26) {            // REPAIR 修理裝備
+            // 收費=裝備 sell 合計 10%【推斷】；耐久未建模，
+            // 修理僅結算費用（事件鏈前置 WANT_MONEY 另有收費，
+            // 整合時留意是否重複收費）
+            mixed *eq = load_object(ACCOUNT_D)->query_items(
+                sess["account_id"], sess["slot"], 1);
+            int sell_sum = 0;
+            for (int i = 0; i < sizeof(eq); i++) {
+                mapping def = item_def(eq[i][1]);
+                if (def) sell_sum += def["sell"] * eq[i][2];
+            }
+            int fee = sell_sum / 10;
+            if (sess["money"] < fee) {
+                sys_msg(conn, "金錢不足，修理費需要 " + fee);
+            } else {
+                sess["money"] -= fee;
+                send51(conn, record_money(conn));
+                save_state(conn);
+                sys_msg(conn, "裝備修理完成，花費 " + fee);
+            }
+            write("[ao-game] repair level=" + ev["repair_level"]
+                + " fee=" + fee + "\n");
+            idx++;
+        } else if (t == 29) {            // ASK_GUILDNAME 輸入公會名
+            sess["waiting"] = "guild_name";
+            sess["guild_targets"] = ev["targets"];
+            send51(conn, record_dialog(sess["chat_npc"],
+                "請輸入公會名稱（在聊天欄輸入後送出）"));
+            sys_msg(conn, "請輸入公會名稱");
+            return;
+        } else if (t == 30) {            // CREATE_GUILD 建公會
+            // 等級/金錢/勳章條件事件鏈前置已查，此處只驗
+            // pending 名稱與未入會【簡化】
+            mixed gname = sess["pending_guild"];
+            if (sess["guild"] && sess["guild"] != "") {
+                sys_msg(conn, "你已加入公會：" + sess["guild"]);
+            } else if (!gname || gname == "") {
+                sys_msg(conn, "尚未輸入公會名稱");
+            } else if (!load_object(ACCOUNT_D)->create_guild(gname,
+                    sess["char"]["name"], sess["account_id"],
+                    sess["slot"])) {
+                sys_msg(conn, "公會名稱已被使用：" + gname);
+            } else {
+                sess["guild"] = gname;
+                sess["pending_guild"] = "";
+                load_object(ACCOUNT_D)->set_char_guild(
+                    sess["account_id"], sess["slot"], gname);
+                sys_msg(conn, "公會成立：" + gname);
+            }
+            idx++;
+        } else if (t == 31) {            // SUMMON_MONSTER 召喚怪
+            // 依 args map/x/y 生成臨時怪（追加 runtime 陣列，
+            // 死亡不重生），廣播 214 給該圖玩家
+            int count = ev["count"];
+            if (count < 1) count = 1;
+            if (count > 5) count = 5;    // 上限【推斷】
+            mapping def = mon_def(ev["monster_group"]);
+            int hp = def && def["hp"] > 0 ? def["hp"] : 10;
+            for (int i = 0; i < count; i++) {
+                mapping mon = ([ "def_id": ev["monster_group"],
+                    "name": def ? def["name"] : "",
+                    "map": ev["map"], "x": ev["x"] + i,
+                    "y": ev["y"], "reborn": 0 ]);
+                mixed *mons = world["monsters"];
+                mons += ({ mon });
+                world["monsters"] = mons;
+                mon_state += ({ ([ "hp": hp, "maxhp": hp,
+                    "alive": 1, "x": ev["x"] + i, "y": ev["y"],
+                    "target": 0, "respawn": 0, "temp": 1 ]) });
+                int midx = sizeof(mon_state) - 1;
+                broadcast51(record_addmonster(midx, mon), 0,
+                            ev["map"]);
+                write("[ao-game] summon monster def="
+                    + ev["monster_group"] + " idx=" + midx
+                    + " map=" + ev["map"] + "\n");
+            }
+            idx++;
+        } else if (t == 32) {            // CHECK_NEWBIE 新手判定
+            // args 僅 flag/unknown_u16（=15，疑等級門檻【推斷】），
+            // 無 target 欄。鏈形狀：14 本事件、15 文字、16 缺號、
+            // 17 起職業檢查——新手跳 +3 進職業教學，非新手
+            // idx++ 走 15 文字後結束【推斷跳轉】；同時設 flag。
+            int level = sess["char"]["level"]
+                ? sess["char"]["level"] : 1;
+            int threshold = ev["unknown_u16"]
+                ? ev["unknown_u16"] : 15;
+            int is_newbie = level <= threshold;
+            set_flag_persist(conn, ev["flag"], is_newbie ? 1 : 0);
+            idx = is_newbie ? idx + 3 : idx + 1;
+        } else {                         // 其餘未建模
             write("[ao-game] npc event type " + t + " not modeled\n");
             idx++;
         }
@@ -1130,6 +1484,7 @@ void do_npc_click(int conn, int target) {
     sess["chat_npc"] = target;
     sess["chat_def"] = npc["def_id"];
     sess["waiting"] = 0;
+    sess["pending_guild"] = "";
     if (!npc_data["npcs"]["" + npc["def_id"]]) {
         send51(conn, record_dialog(target, "..."));
         end_dialog(conn);
@@ -1141,7 +1496,9 @@ void do_npc_click(int conn, int target) {
 void do_npc_option(int conn, int npc_id, int opt) {
     mapping sess = sessions[conn];
     if (!sess["chat_npc"] || npc_id != sess["chat_npc"]) return;
-    if (sess["waiting"] == "store") {
+    if (sess["waiting"] == "bank") {
+        do_bank_option(conn, opt);
+    } else if (sess["waiting"] == "store") {
         if (opt == 1 || opt == 2) {
             sess["shop_mode"] = opt;
             send51(conn, record_shop_list(conn, opt));
@@ -1272,6 +1629,7 @@ void monster_tick() {
         mapping ms = mon_state[i];
         mapping def = mon_def(mons[i]["def_id"]);
         if (!ms["alive"]) {
+            if (ms["temp"]) continue;   // 召喚怪死亡不重生
             if (time() >= ms["respawn"]) {
                 ms["alive"] = 1;
                 ms["hp"] = ms["maxhp"];
@@ -1310,7 +1668,8 @@ void monster_tick() {
                                          3000 + i);
             int died = 0;
             if (sess["hp"] <= 0) {
-                mapping spawn = world["spawn"];
+                // 回 savepoint 城或 job 出生城（深化批 A）
+                mapping spawn = respawn_point(tconn);
                 sess["hp"] = sess["maxhp"];
                 ms["target"] = 0;
                 died = 1;
@@ -1326,6 +1685,9 @@ void monster_tick() {
                                spawn["x"], spawn["y"]);
                 else {
                     sess["x"] = spawn["x"]; sess["y"] = spawn["y"];
+                    load_object(ACCOUNT_D)->update_char_pos(
+                        sess["account_id"], sess["slot"],
+                        sess["map"], sess["x"], sess["y"]);
                     send51(tconn, mmorpg_pack("<IHHHH", 223,
                         sess["char_num"], sess["x"], sess["y"], 0));
                 }
