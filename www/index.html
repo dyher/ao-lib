@@ -16,7 +16,7 @@
   .card h1 { margin:0 0 4px; font-size:26px; color:#e8c97a; text-align:center; }
   .card .sub { text-align:center; color:#a89f8a; margin-bottom:20px; font-size:13px; }
   label { display:block; font-size:13px; color:#cbbf9e; margin:12px 0 4px; }
-  input[type=text], input[type=password] { width:100%; padding:9px 10px;
+  input[type=text], input[type=password], select { width:100%; padding:9px 10px;
     background:#101216; color:#e8e4d8; border:1px solid #55503e; border-radius:6px; }
   button { cursor:pointer; background:#6d5a2a; color:#fff7e0; border:1px solid #a8894a;
            border-radius:6px; padding:9px 16px; font-size:15px; }
@@ -85,6 +85,23 @@
     <div style="display:flex;gap:6px">
       <input id="newName" type="text" maxlength="20" placeholder="角色名稱">
       <button id="createBtn">創角</button>
+    </div>
+    <div style="display:flex;gap:6px">
+      <div style="flex:2"><label>職業（出生城）</label>
+        <select id="newJob">
+          <option value="1">戰士（出生：庫姆）</option>
+          <option value="2">獵人（出生：亞明）</option>
+          <option value="3" selected>神官（出生：風之聖地）</option>
+          <option value="4">魔法師（出生：艾米達）</option>
+          <option value="5">煉金（出生：伊卡多）</option>
+          <option value="6">工匠（出生：加利瓦）</option>
+          <option value="7">傳教士（出生：法卡）</option>
+        </select></div>
+      <div style="flex:1"><label>性別</label>
+        <select id="newSex">
+          <option value="0">男</option>
+          <option value="1">女</option>
+        </select></div>
     </div>
     <div id="charErr" class="err"></div></div>
 </div>
@@ -207,9 +224,14 @@ class AoConn {
 const helloBody = () => concat(fixedBytes("AglaiaClient", 12), new Uint8Array([2, 2, 3]));
 const acctBody = () => concat(fixedBytes(state.acct, 20), fixedBytes(state.pw, 10));
 
+// 職業對映（創角 job byte；出生城同 data/world.json spawns【推斷】）
+const JOB_NAMES = { 1: "戰士", 2: "獵人", 3: "神官", 4: "魔法師",
+                    5: "煉金", 6: "工匠", 7: "傳教士" };
+const jobName = job => JOB_NAMES[job] || (job ? "職業 " + job : "職業未定");
+
 // ---------- 狀態 ----------
 const state = {
-  acct: "", pw: "", login: null, game: null,
+  acct: "", pw: "", login: null, game: null, myJob: 0,
   me: null,            // {id,name,x,y,hp,maxhp,mp,maxmp,level,money,exp}
   entities: new Map(), // id -> {id,kind,name,x,y,hp,maxhp}
   ground: new Map(),   // gid -> {id,x,y,item,amount}
@@ -375,13 +397,15 @@ function renderChars(body) { // 3×92B {name20,level u16,job u16,race,sex,pad66}
     const info = document.createElement("div");
     info.innerHTML = `<div></div><div class="meta"></div>`;
     info.children[0].textContent = name || `（空位 ${slot + 1}）`;
+    const job = u16(body, o + 22);
     info.children[1].textContent = name
-      ? `Lv.${u16(body, o + 20)}・職業 ${u16(body, o + 22)}` : "可在此創角";
+      ? `Lv.${u16(body, o + 20)}・${jobName(job)}` : "可在此創角";
     row.appendChild(info);
     if (name) {
       const btn = document.createElement("button"); btn.textContent = "進入遊戲";
       btn.onclick = () => {
         state.loadStage = 0;
+        state.myJob = job; // 210 addmain 不帶 job，meta 職業名由此帶入
         state.game.send(31, new Uint8Array([slot]));
       };
       const del = document.createElement("button"); del.textContent = "刪除";
@@ -394,7 +418,12 @@ function renderChars(body) { // 3×92B {name20,level u16,job u16,race,sex,pad66}
 $("createBtn").onclick = () => {
   const name = $("newName").value.trim();
   if (!name) { $("charErr").textContent = "請輸入角色名稱"; return; }
-  state.game.send(32, fixedBytes(name, 20)); // 回 cmd30 刷新
+  // cmd32：name20 + rest 首三 byte = job/race/sex（race 預設 0；
+  // sex 0=男 1=女，同 server CHECK_SEX 真值為女）
+  const job = parseInt($("newJob").value, 10) || 3;
+  const sex = parseInt($("newSex").value, 10) || 0;
+  state.game.send(32, concat(fixedBytes(name, 20),
+                             new Uint8Array([job, 0, sex]))); // 回 cmd30 刷新
 };
 
 // ---------- cmd51 內層 record（長度表同 e2e INNER_LEN/parse_inner）----------
@@ -485,7 +514,16 @@ function onInner(op, p) {
     case 220: { // 聊天：頻道,pad3,name16@4,id@20,len@22,本文@24
       const name = cstr(p.subarray(4, 20)), id = u16(p, 20);
       const text = dec.decode(p.subarray(24, 24 + u16(p, 22)));
-      chatLine(name, text, id >= 2000 && id < 3000 ? "npc" : "");
+      if (p[0] === 5) { // sys_msg 頻道5（稱號/公會/銀行結果等）
+        sysChat(text);
+        // ASK_GUILDNAME：下一個聊天訊息即公會名，placeholder 提示
+        if (text.includes("公會") && /名稱|名字|輸入|請/.test(text))
+          $("chatInput").placeholder = "輸入公會名稱，Enter 送出";
+        else if (text.includes("公會"))
+          $("chatInput").placeholder = "輸入聊天，Enter 送出";
+      } else {
+        chatLine(name, text, id >= 2000 && id < 3000 ? "npc" : "");
+      }
       break;
     }
     case 221: // 移動：u32 count + n×{id,時間,x,y}
@@ -593,7 +631,7 @@ function renderMe() {
   const me = state.me; if (!me) return;
   $("meName").textContent = me.name;
   $("meMeta").textContent =
-    `Lv.${me.level}・地圖${state.mapId} (${me.x},${me.y})・金錢 ${me.money}・經驗 ${me.exp}`;
+    `Lv.${me.level}・${jobName(state.myJob)}・地圖${state.mapId} (${me.x},${me.y})・金錢 ${me.money}・經驗 ${me.exp}`;
   $("hpFill").style.width = (me.maxhp ? 100 * me.hp / me.maxhp : 0) + "%";
   $("hpText").textContent = `HP ${me.hp}/${me.maxhp}`;
   $("mpFill").style.width = (me.maxmp ? 100 * me.mp / me.maxmp : 0) + "%";
@@ -618,8 +656,13 @@ function renderDialog() {
     b.style.margin = "4px 4px 0 0"; el.appendChild(b);
   };
   if (state.selectCount > 0) {
+    // 通用選項（op105）：SELECT 與 BANK waiting 共用此路；
+    // 銀行情境（5 選項且本文提及銀行/存領）給語意標籤，其餘編號
+    const bank = state.selectCount === 5
+      && /銀行|存錢|領錢|倉庫/.test(state.dialogText)
+      ? ["存錢", "領錢", "存物品", "領物品", "離開"] : null;
     for (let i = 1; i <= state.selectCount; i++)
-      btn("選項 " + i, () => {
+      btn(bank ? bank[i - 1] : "選項 " + i, () => {
         state.selectCount = 0; state.dialogText = ""; sendOption(i);
       });
   }
@@ -660,6 +703,12 @@ function renderDialog() {
   }
 }
 function renderPanel() {
+  // 面板標題數量統計（分頁按鈕）
+  const tabLabel = { inv: `背包（${state.inv.length}）`,
+                     equip: `裝備（${state.equip.length}）`,
+                     skill: `技能（${state.skills.length}）` };
+  for (const b of document.querySelectorAll(".tabs button"))
+    b.textContent = tabLabel[b.dataset.panel];
   const el = $("panel"); el.innerHTML = "";
   const add = (text, onclick) => {
     const d = document.createElement("div"); d.className = "item";
@@ -667,15 +716,19 @@ function renderPanel() {
     el.appendChild(d);
   };
   if (state.panel === "inv") {
+    const total = state.inv.reduce((n, r) => n + r.amount, 0);
+    add(`背包：${state.inv.length} 格・物品共 ${total} 件`);
     if (!state.inv.length) add("背包是空的");
     for (const r of state.inv)
       add(`格 ${r.idx}：物品 #${r.item} ×${r.amount}（點一下使用）`,
           () => innerSend(108, packU16(state.me.id, r.idx)));
   } else if (state.panel === "equip") {
+    add(`裝備：${state.equip.length} 件`);
     if (!state.equip.length) add("尚未裝備任何物品");
     for (const r of state.equip)
       add(`部位 ${r.idx}：物品 #${r.item} ×${r.amount}`);
   } else {
+    add(`技能：共 ${state.skills.length} 個`);
     if (!state.skills.length) add("尚未學會技能");
     for (const s of state.skills)
       add(`技能 #${s.id} Lv.${s.level}（點一下對目標施放）`, () => {
@@ -710,6 +763,8 @@ function sendChat() {
   const bytes = enc.encode(text);
   innerSend(100, concat(packU16(state.me.id, bytes.length), bytes));
   $("chatInput").value = "";
+  // 公會名已送出（或一般聊天）後恢復預設提示
+  $("chatInput").placeholder = "輸入聊天，Enter 送出";
 }
 $("chatBtn").onclick = sendChat;
 $("chatInput").addEventListener("keydown", e => { if (e.key === "Enter") sendChat(); });
