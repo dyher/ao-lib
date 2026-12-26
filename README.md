@@ -17,7 +17,15 @@
   （220 頻道5）提示輸入公會名稱時聊天框 placeholder 同步提示。
   資產在 `www/assets/`（loginbg/七城地圖 map4/10/13/17/19/
   21/23 + map0/body_female1 等），地圖依 op224 map id 切換，
-  缺失時顯示色塊不中斷。瀏覽器實測未做（見驗證節 WS e2e）。
+  缺失時顯示色塊不中斷。真幀 sprite（2026-12-26）：接
+  `sprite_manifest.json`（51 sprite/48 def_id 對映，lazy 只載
+  用到的圖），怪物依 def_id 站立/走路播幀、玩家/NPC body+head
+  8 向播幀（方向順序與 head 錨點 -38px 為【推斷】，見
+  index.html 註解），查無/未載完 fallback 色點。Mel ground：
+  map10/13 以 `map<id>_ground.json` tile 三角形 affine 貼圖
+  （貼圖 `assets/ground/` 149 張/2.69MB，lazy 載入、16 格
+  離屏塊快取、整圖墊底），無 ground 的圖維持整圖 PNG。
+  瀏覽器實測未做（見驗證節 WS e2e）。
 
 - Login `:11031`：HELLO 版本檢查（≥2.2.3）、帳密驗證、
   伺服器列表 cmd16、密碼錯 cmd15、封號 cmd17/18、舊版 cmd23。
